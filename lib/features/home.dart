@@ -200,20 +200,26 @@ class HomePage extends ConsumerWidget {
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
             const SizedBox(height: 6),
             Center(
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Container(
-                        width: 320,
-                        height: 50,
-                        decoration: BoxDecoration(
-                            color: Colors.white.withAlpha(150),
-                            border: Border.all(
-                                color: BColors.secondary.withAlpha(60)),
-                            borderRadius: BorderRadius.circular(8)),
-                        alignment: Alignment.center,
-                        child: const Text('جای بنر',
-                            style: TextStyle(
-                                color: BColors.secondary, fontSize: 12))))),
+                child: SizedBox(
+                    height: 50,
+                    child: OverflowBox(
+                        minWidth: 320,
+                        maxWidth: 320,
+                        minHeight: 50,
+                        maxHeight: 50,
+                        child: Container(
+                            width: 320,
+                            height: 50,
+                            decoration: BoxDecoration(
+                                color: Colors.white.withAlpha(150),
+                                border: Border.all(
+                                    color: BColors.secondary.withAlpha(60)),
+                                borderRadius: BorderRadius.circular(8)),
+                            alignment: Alignment.center,
+                            child: const Text('جای بنر',
+                                style: TextStyle(
+                                    color: BColors.secondary,
+                                    fontSize: 12)))))),
           ])),
     ]);
   }
