@@ -2,6 +2,11 @@
 
 ---
 
+## [0.4.1] - 2026-12-12
+
+- گیت‌هاب اکشن پیش از انتشار، امضای APK را با نسخهٔ ۰٫۴٫۰ مقایسه می‌کند. برای مهاجرت از ۰٫۳٫۴، ابتدا از تنظیمات همان نسخه پشتیبان JSON بگیرید. بعد از نصب ۰٫۴٫۱ پشتیبان را بازیابی کنید.
+- GitHub Actions verifies the APK against the v0.4.0 signing certificate before publishing. To migrate from v0.3.4, export a JSON backup from its settings before uninstalling it, then restore the backup in v0.4.1.
+
 ## [0.4.0] - 2026-12-12
 
 ### فارسی (Persian)

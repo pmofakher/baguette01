@@ -54,11 +54,32 @@ jobs:
           BAGUETTE_KEYSTORE_PASSWORD: ${{ secrets.BAGUETTE_KEYSTORE_PASSWORD }}
         run: flutter build apk --release
 
+      - name: Verify the APK signing certificate
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -x "$apksigner"
+          certificate=$("$apksigner" verify --print-certs "$apk")
+          # SHA-256 fingerprint of the published v0.4.0 signing certificate.
+          expected=f330c37f9d99c90cdfeda31870aeaa5f4e08f95a2a4d7beed5aa7080d2c1dc2a
+          if ! grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<< "$certificate"; then
+            echo '::error::APK certificate differs from v0.4.0. Android would reject this update.'
+            exit 1
+          fi
+
       - name: Upload APK
+        id: upload_apk
         uses: actions/upload-artifact@v4
         with:
           name: baguette-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Add APK download to the Actions summary
+        env:
+          APK_ARTIFACT_URL: ${{ steps.upload_apk.outputs.artifact-url }}
+        run: |
+          printf '[Download APK artifact (ZIP)](%s)\n' "$APK_ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create GitHub Release with APK
         if: startsWith(github.ref, 'refs/tags/v')
