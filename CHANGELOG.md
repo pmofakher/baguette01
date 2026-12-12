@@ -23,6 +23,7 @@
 
 ### English
 - Refresh the interface with frosted glass cards, a soft green palette, bundled Vazirmatn fonts and clearer financial typography.
+- Pin release builds to the locally verified Flutter 3.47.9 toolchain.
 - Add category selection, fiscal month start and PIN setup to onboarding, with persistent lockout and encrypted portable backups.
 - Add isolated financial profiles, flexible budget periods, positive rollover, historical daily allowances and budget threshold alerts.
 - Add opening balances, savings rate, live-source USD and 18k gold valuation with timestamps and stale/offline states, separate financial trends and Persian PDF reports.
