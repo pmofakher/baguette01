@@ -13,6 +13,7 @@ import 'package:baguette/data/repo.dart';
 import 'package:baguette/state/providers.dart';
 import 'package:baguette/services/market_service.dart';
 import 'package:baguette/services/report_export.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -294,5 +295,23 @@ void main() {
         '{"money":1000}');
     await expectLater(AppSecurity.decryptBackup(encrypted, 'wrong-password'),
         throwsA(anything));
+  });
+
+  test('PIN stores one salted hash record and accepts Persian digits',
+      () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await AppSecurity.setPin('۱۲۳۴');
+    expect(await AppSecurity.enabled(), isTrue);
+    final first = await AppSecurity.storage.read(key: 'pin_record');
+    final record = jsonDecode(first!) as Map<String, dynamic>;
+    expect(record.keys.toSet(), {'hash', 'salt'});
+    expect(record['hash'], isNot('1234'));
+    expect(await AppSecurity.verify('1234'), isTrue);
+    await AppSecurity.setPin('4321');
+    expect(await AppSecurity.storage.read(key: 'pin_record'), isNot(first));
+    expect(await AppSecurity.verify('1234'), isFalse);
+    expect(await AppSecurity.verify('4321'), isTrue);
+    await AppSecurity.disable();
+    expect(await AppSecurity.enabled(), isFalse);
   });
 }

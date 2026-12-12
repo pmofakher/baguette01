@@ -22,7 +22,7 @@ class AppSecurity {
   }
 
   static Future<bool> enabled() async =>
-      await storage.read(key: 'pin_hash') != null;
+      await storage.read(key: 'pin_record') != null;
 
   static Future<void> setPin(String pin) async {
     pin = _digits(pin);
@@ -32,9 +32,12 @@ class AppSecurity {
     final salt = List<int>.generate(32, (_) => Random.secure().nextInt(256));
     final key = await _kdf.deriveKey(
         secretKey: SecretKey(utf8.encode(pin)), nonce: salt);
-    await storage.write(key: 'pin_salt', value: base64Encode(salt));
     await storage.write(
-        key: 'pin_hash', value: base64Encode(await key.extractBytes()));
+        key: 'pin_record',
+        value: jsonEncode({
+          'salt': base64Encode(salt),
+          'hash': base64Encode(await key.extractBytes()),
+        }));
     await storage.delete(key: 'pin_failures');
     await storage.delete(key: 'pin_blocked_until');
   }
@@ -44,9 +47,11 @@ class AppSecurity {
     final blocked =
         int.tryParse(await storage.read(key: 'pin_blocked_until') ?? '') ?? 0;
     if (DateTime.now().millisecondsSinceEpoch < blocked) return false;
-    final expected = await storage.read(key: 'pin_hash');
-    final salt = await storage.read(key: 'pin_salt');
-    if (expected == null || salt == null) return false;
+    final raw = await storage.read(key: 'pin_record');
+    if (raw == null) return false;
+    final record = jsonDecode(raw) as Map<String, dynamic>;
+    final expected = record['hash'] as String;
+    final salt = record['salt'] as String;
     final key = await _kdf.deriveKey(
         secretKey: SecretKey(utf8.encode(pin)), nonce: base64Decode(salt));
     final actual = await key.extractBytes();
@@ -74,7 +79,7 @@ class AppSecurity {
     return valid;
   }
 
-  static Future<void> disable() => storage.delete(key: 'pin_hash');
+  static Future<void> disable() => storage.delete(key: 'pin_record');
 
   static Future<String> encryptBackup(String data, String password) async {
     if (password.length < 8) {
