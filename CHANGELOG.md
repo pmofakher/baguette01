@@ -5,6 +5,7 @@
 ## [0.4.0] - 2026-12-12
 
 ### فارسی (Persian)
+- اعتبارسنجی ساخت واقعی PDF فارسی و تثبیت نسخهٔ سازگار کتابخانهٔ تصویر. اصلاح محاسبهٔ ماندهٔ آغاز ماه برای انتقال‌ها و حساب‌های حذف‌شده با تست بازگشت خطا.
 - بازطراحی روشن با کارت‌های شیشه‌ای، پالت سبز، فونت آزاد وزیرمتن و سلسله‌مراتب خواناتر مبلغ‌ها و عنوان‌ها.
 - آنبوردینگ مرحله‌ای با انتخاب دسته‌های دلخواه، روز شروع ماه مالی و رمز چهاررقمی. امکان تغییر دسته‌های فعال و قفل از تنظیمات.
 - ذخیرهٔ هش رمز با PBKDF2 و نمک تصادفی، محدودیت تلاش ناموفق و قفل هنگام خروج از برنامه. داده‌های مالی در SQLCipher رمزگذاری می‌شوند. پشتیبان قابل انتقال با AES-GCM و رمز مستقل ساخته می‌شود.
@@ -24,6 +25,7 @@
 ### English
 - Refresh the interface with frosted glass cards, a soft green palette, bundled Vazirmatn fonts and clearer financial typography.
 - Pin release builds to the locally verified Flutter 3.47.9 toolchain.
+- Pin the image dependency compatible with PDF's archive APIs and test real Persian PDF generation. Reuse account-balance calculations for opening balances, including transfers involving archived accounts.
 - Add category selection, fiscal month start and PIN setup to onboarding, with persistent lockout and encrypted portable backups.
 - Add isolated financial profiles, flexible budget periods, positive rollover, historical daily allowances and budget threshold alerts.
 - Add opening balances, savings rate, live-source USD and 18k gold valuation with timestamps and stale/offline states, separate financial trends and Persian PDF reports.

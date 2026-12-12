@@ -29,6 +29,8 @@ dependencies:
   flutter_local_notifications: ^19.5.0
   timezone: ^0.10.1
   pdf: ^3.11.3
+  # PDF 3.12 requires archive 4.0 APIs that newer image releases no longer use.
+  image: 4.5.4
   printing: ^5.14.2
   google_sign_in: ^6.3.0
   googleapis: ^14.0.0

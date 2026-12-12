@@ -143,14 +143,16 @@ AND occurred_at>=? AND occurred_at<?''',
   Future<void> deleteAccount(String id) => _softDelete('accounts', id);
 
   /// موجودی هر حساب = اولیه + دخل − خرج − انتقال خروجی + انتقال ورودی
-  Future<Map<String, int>> balances() async {
+  Future<Map<String, int>> balances({DateTime? before}) async {
+    final cutoff = before == null ? '' : ' AND t.occurred_at < ?';
     final rows = await db.rawQuery('''
 SELECT a.id AS id, a.initial_balance
- + COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='income'),0)
- - COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='expense'),0)
- - COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='transfer'),0)
- + COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.to_account_id=a.id AND t.kind='transfer'),0) AS bal
-FROM accounts a WHERE a.deleted=0''');
+ + COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='income'$cutoff),0)
+ - COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='expense'$cutoff),0)
+ - COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.account_id=a.id AND t.kind='transfer'$cutoff),0)
+ + COALESCE((SELECT SUM(amount) FROM transactions t WHERE t.deleted=0 AND t.to_account_id=a.id AND t.kind='transfer'$cutoff),0) AS bal
+FROM accounts a WHERE a.deleted=0''',
+        before == null ? [] : List.filled(4, before.millisecondsSinceEpoch));
     return {for (final r in rows) r['id'] as String: (r['bal'] as num).toInt()};
   }
 
@@ -512,13 +514,9 @@ WHERE deleted=0 AND direction='debt' AND due_at IS NOT NULL AND due_at < ? AND a
   }
 
   Future<int> openingBalance(DateTime before) async {
-    final accountsTotal =
-        (await accounts()).fold<int>(0, (s, a) => s + a.initialBalance);
-    final rows = await db
-        .rawQuery('''SELECT COALESCE(SUM(CASE WHEN kind='income' THEN amount
-      WHEN kind='expense' THEN -amount ELSE 0 END),0) AS balance FROM transactions
-      WHERE deleted=0 AND occurred_at<?''', [before.millisecondsSinceEpoch]);
-    return accountsTotal + (rows.first['balance'] as num).toInt();
+    return (await balances(before: before))
+        .values
+        .fold<int>(0, (sum, value) => sum + value);
   }
 
   Future<void> splitTxn(Txn txn, Map<String, int> parts) async {

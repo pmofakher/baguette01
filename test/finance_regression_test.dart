@@ -12,8 +12,10 @@ import 'package:baguette/data/plans.dart';
 import 'package:baguette/data/repo.dart';
 import 'package:baguette/state/providers.dart';
 import 'package:baguette/services/market_service.dart';
+import 'package:baguette/services/report_export.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   late Database db;
   late Repo repo;
@@ -102,6 +104,55 @@ void main() {
     expect(await repo.importSms(txn.copyWith(id: 'duplicate'), ['1']), isFalse);
     expect(await db.query('transactions'), hasLength(1));
     expect(await repo.getImportedSmsIds(), {'1', '2'});
+  });
+
+  test('opening balance handles transfers and deleted accounts at the cutoff',
+      () async {
+    final accounts = await repo.accounts();
+    await repo.upsertAccount(accounts[0].copyWith(initialBalance: 1000));
+    await repo.upsertTxn(Txn(
+        id: 'old-income',
+        kind: TxnKind.income,
+        amount: 200,
+        accountId: accounts[0].id,
+        occurredAt: date.subtract(const Duration(days: 3))));
+    await repo.upsertTxn(Txn(
+        id: 'old-transfer',
+        kind: TxnKind.transfer,
+        amount: 300,
+        accountId: accounts[0].id,
+        toAccountId: accounts[1].id,
+        occurredAt: date.subtract(const Duration(days: 2))));
+    await repo.upsertTxn(Txn(
+        id: 'new-expense',
+        kind: TxnKind.expense,
+        amount: 100,
+        accountId: accounts[1].id,
+        occurredAt: date.add(const Duration(days: 1))));
+    await repo.deleteAccount(accounts[0].id);
+    expect(await repo.openingBalance(date), 300);
+    expect((await repo.balances()).values.fold<int>(0, (a, b) => a + b), 200);
+  });
+
+  test(
+      'Persian PDF export renders real repository records using the bundled font',
+      () async {
+    final account = (await repo.accounts()).first;
+    await repo.upsertTxn(Txn(
+        id: 'pdf',
+        kind: TxnKind.expense,
+        title: 'خرید روزانه',
+        amount: 1000,
+        accountId: account.id,
+        occurredAt: date));
+    final bytes = await buildReportPdf(
+        repo,
+        date.subtract(const Duration(days: 1)),
+        date.add(const Duration(days: 1)),
+        Unit.toman,
+        'گزارش آزمایشی');
+    expect(utf8.decode(bytes.take(4).toList()), '%PDF');
+    expect(bytes.length, greaterThan(3000));
   });
 
   test('a later incoming SMS attaches to an existing own-account transfer',

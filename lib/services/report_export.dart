@@ -6,7 +6,7 @@ import '../core/format.dart';
 import '../data/models.dart';
 import '../data/repo.dart';
 
-Future<void> exportReport(
+Future<Uint8List> buildReportPdf(
     Repo repo, DateTime from, DateTime to, Unit unit, String label,
     {bool gregorian = false}) async {
   final regular =
@@ -63,7 +63,14 @@ Future<void> exportReport(
                 headerDecoration:
                     const pw.BoxDecoration(color: PdfColors.grey200)),
           ]));
+  return document.save();
+}
+
+Future<void> exportReport(
+    Repo repo, DateTime from, DateTime to, Unit unit, String label,
+    {bool gregorian = false}) async {
   await Printing.sharePdf(
-      bytes: await document.save(),
+      bytes: await buildReportPdf(repo, from, to, unit, label,
+          gregorian: gregorian),
       filename: 'baguette-report-${from.millisecondsSinceEpoch}.pdf');
 }
