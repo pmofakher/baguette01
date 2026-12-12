@@ -1,3 +1,4 @@
+import '../core/owned_controllers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -241,205 +242,208 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => StatefulBuilder(
-          builder: (context, set) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                  24, 24, 24, MediaQuery.viewInsetsOf(context).bottom + 24),
-              child: SingleChildScrollView(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(existing == null ? 'برنامهٔ جدید' : 'ویرایش برنامه',
-                    style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
-                    initialValue: type,
-                    decoration: const InputDecoration(labelText: 'نوع برنامه'),
-                    items: planTypes.entries
-                        .map((e) => DropdownMenuItem(
-                            value: e.key, child: Text(e.value)))
-                        .toList(),
-                    onChanged: busy
-                        ? null
-                        : (v) => set(() {
-                              type = v!;
-                              categoryId = null;
-                            })),
-                const SizedBox(height: 12),
-                TextField(
-                    controller: title,
-                    decoration: const InputDecoration(
-                        labelText: 'عنوان، مثلاً قسط ماشین بانک ملت')),
-                const SizedBox(height: 12),
-                TextField(
-                    controller: amount,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [ThousandsFormatter()],
-                    decoration: InputDecoration(
-                        labelText: type == 'goal' || type == 'event'
-                            ? 'هدف یا بودجه'
-                            : 'مبلغ',
-                        suffixText: unitLabel(settings.unit))),
-                if (type == 'goal') ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                      controller: saved,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [ThousandsFormatter()],
-                      decoration: const InputDecoration(
-                          labelText: 'تا الان کنار گذاشتی'))
-                ],
-                if (type != 'goal' && type != 'event') ...[
-                  if (type == 'installment' ||
-                      type == 'check' ||
-                      type == 'credit_card') ...[
-                    const SizedBox(height: 12),
+      builder: (context) => OwnedControllers(
+          controllers: [title, amount, saved],
+          child: StatefulBuilder(
+              builder: (context, set) => Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      24, 24, 24, MediaQuery.viewInsetsOf(context).bottom + 24),
+                  child: SingleChildScrollView(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(existing == null ? 'برنامهٔ جدید' : 'ویرایش برنامه',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 20),
                     DropdownButtonFormField<String>(
-                        initialValue:
-                            debts.any((d) => d.id == debtId) ? debtId : null,
+                        initialValue: type,
                         decoration:
-                            const InputDecoration(labelText: 'بابت کدوم بدهی؟'),
-                        items: [
-                          const DropdownMenuItem<String>(
-                              value: null, child: Text('بدهی جداگانه')),
-                          for (final d in debts)
-                            DropdownMenuItem(value: d.id, child: Text(d.person))
-                        ],
-                        onChanged: (v) => debtId = v),
-                  ],
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                      initialValue: accounts.any((a) => a.id == accountId)
-                          ? accountId
-                          : null,
-                      decoration: const InputDecoration(
-                          labelText: 'حساب پرداخت یا دریافت'),
-                      items: accounts
-                          .map((a) => DropdownMenuItem(
-                              value: a.id, child: Text(a.name)))
-                          .toList(),
-                      onChanged: (v) => accountId = v),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                      key: ValueKey(type),
-                      initialValue: categoryId,
-                      decoration: const InputDecoration(labelText: 'دسته'),
-                      items: categories
-                          .where((c) =>
-                              c.kind ==
-                              (type == 'salary'
-                                  ? TxnKind.income
-                                  : TxnKind.expense))
-                          .map((c) => DropdownMenuItem(
-                              value: c.id, child: Text(c.name)))
-                          .toList(),
-                      onChanged: (v) => categoryId = v),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                      initialValue: cadence,
-                      decoration: const InputDecoration(labelText: 'تکرار'),
-                      items: planCadences.entries
-                          .map((e) => DropdownMenuItem(
-                              value: e.key, child: Text(e.value)))
-                          .toList(),
-                      onChanged: (v) => cadence = v!),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                    icon: const Icon(Icons.event),
-                    label: Text(
-                        '${displayDate(due, settings.gregorian)} · ${hm(due)}'),
-                    onPressed: () async {
-                      final date = await showAppDatePicker(context, due,
-                          gregorian: settings.gregorian);
-                      if (date == null || !context.mounted) return;
-                      final time = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay.fromDateTime(due));
-                      if (time != null) {
-                        set(() => due = DateTime(date.year, date.month,
-                            date.day, time.hour, time.minute));
-                      }
-                    }),
-                SwitchListTile(
-                    title: const Text('سر موعد خبرم کن'),
-                    value: reminder,
-                    onChanged: (v) => set(() => reminder = v)),
-                if (error != null)
-                  Text(error!,
-                      style: const TextStyle(color: BColors.expenseText)),
-                const SizedBox(height: 16),
-                FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final value = fromDisplay(
-                                parseAmount(amount.text), settings.unit);
-                            if (title.text.trim().isEmpty ||
-                                (type != 'reminder' && value <= 0)) {
-                              set(() => error = 'عنوان و مبلغ رو وارد کن');
-                              return;
-                            }
-                            set(() {
-                              busy = true;
-                              error = null;
-                            });
-                            try {
-                              final id = existing?.id ?? const Uuid().v4();
-                              final plan = FinancialPlan(
-                                  id: id,
-                                  type: type,
-                                  title: title.text.trim(),
-                                  amount: value,
-                                  saved: fromDisplay(
-                                      parseAmount(saved.text), settings.unit),
-                                  cadence: type == 'goal' || type == 'event'
-                                      ? 'once'
-                                      : cadence,
-                                  dueAt: due,
-                                  dueDay: due == existing?.dueAt
-                                      ? existing?.dueDay ?? 0
-                                      : 0,
-                                  accountId: accountId,
-                                  categoryId: categoryId,
-                                  reminder: reminder,
-                                  debtId: [
-                                    'installment',
-                                    'check',
-                                    'credit_card'
-                                  ].contains(type)
-                                      ? debtId
-                                      : null);
-                              await ref.repo.savePlan(plan.toJson());
-                              final key =
-                                  '${ref.read(activeProfileProvider)}-$id';
-                              await Reminders.cancel(key);
-                              var allowed = true;
-                              if (reminder) {
-                                allowed = await Reminders.permissions();
-                                if (allowed) {
-                                  await Reminders.schedule(
-                                      key, title.text.trim(), due);
+                            const InputDecoration(labelText: 'نوع برنامه'),
+                        items: planTypes.entries
+                            .map((e) => DropdownMenuItem(
+                                value: e.key, child: Text(e.value)))
+                            .toList(),
+                        onChanged: busy
+                            ? null
+                            : (v) => set(() {
+                                  type = v!;
+                                  categoryId = null;
+                                })),
+                    const SizedBox(height: 12),
+                    TextField(
+                        controller: title,
+                        decoration: const InputDecoration(
+                            labelText: 'عنوان، مثلاً قسط ماشین بانک ملت')),
+                    const SizedBox(height: 12),
+                    TextField(
+                        controller: amount,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [ThousandsFormatter()],
+                        decoration: InputDecoration(
+                            labelText: type == 'goal' || type == 'event'
+                                ? 'هدف یا بودجه'
+                                : 'مبلغ',
+                            suffixText: unitLabel(settings.unit))),
+                    if (type == 'goal') ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                          controller: saved,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [ThousandsFormatter()],
+                          decoration: const InputDecoration(
+                              labelText: 'تا الان کنار گذاشتی'))
+                    ],
+                    if (type != 'goal' && type != 'event') ...[
+                      if (type == 'installment' ||
+                          type == 'check' ||
+                          type == 'credit_card') ...[
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                            initialValue: debts.any((d) => d.id == debtId)
+                                ? debtId
+                                : null,
+                            decoration: const InputDecoration(
+                                labelText: 'بابت کدوم بدهی؟'),
+                            items: [
+                              const DropdownMenuItem<String>(
+                                  value: null, child: Text('بدهی جداگانه')),
+                              for (final d in debts)
+                                DropdownMenuItem(
+                                    value: d.id, child: Text(d.person))
+                            ],
+                            onChanged: (v) => debtId = v),
+                      ],
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                          initialValue: accounts.any((a) => a.id == accountId)
+                              ? accountId
+                              : null,
+                          decoration: const InputDecoration(
+                              labelText: 'حساب پرداخت یا دریافت'),
+                          items: accounts
+                              .map((a) => DropdownMenuItem(
+                                  value: a.id, child: Text(a.name)))
+                              .toList(),
+                          onChanged: (v) => accountId = v),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                          key: ValueKey(type),
+                          initialValue: categoryId,
+                          decoration: const InputDecoration(labelText: 'دسته'),
+                          items: categories
+                              .where((c) =>
+                                  c.kind ==
+                                  (type == 'salary'
+                                      ? TxnKind.income
+                                      : TxnKind.expense))
+                              .map((c) => DropdownMenuItem(
+                                  value: c.id, child: Text(c.name)))
+                              .toList(),
+                          onChanged: (v) => categoryId = v),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                          initialValue: cadence,
+                          decoration: const InputDecoration(labelText: 'تکرار'),
+                          items: planCadences.entries
+                              .map((e) => DropdownMenuItem(
+                                  value: e.key, child: Text(e.value)))
+                              .toList(),
+                          onChanged: (v) => cadence = v!),
+                    ],
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                        icon: const Icon(Icons.event),
+                        label: Text(
+                            '${displayDate(due, settings.gregorian)} · ${hm(due)}'),
+                        onPressed: () async {
+                          final date = await showAppDatePicker(context, due,
+                              gregorian: settings.gregorian);
+                          if (date == null || !context.mounted) return;
+                          final time = await showTimePicker(
+                              context: context,
+                              initialTime: TimeOfDay.fromDateTime(due));
+                          if (time != null) {
+                            set(() => due = DateTime(date.year, date.month,
+                                date.day, time.hour, time.minute));
+                          }
+                        }),
+                    SwitchListTile(
+                        title: const Text('سر موعد خبرم کن'),
+                        value: reminder,
+                        onChanged: (v) => set(() => reminder = v)),
+                    if (error != null)
+                      Text(error!,
+                          style: const TextStyle(color: BColors.expenseText)),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final value = fromDisplay(
+                                    parseAmount(amount.text), settings.unit);
+                                if (title.text.trim().isEmpty ||
+                                    (type != 'reminder' && value <= 0)) {
+                                  set(() => error = 'عنوان و مبلغ رو وارد کن');
+                                  return;
                                 }
-                              }
-                              ref.bump();
-                              if (context.mounted) {
-                                if (!allowed) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                          content: Text(
-                                              'برنامه ذخیره شد. برای یادآوری، مجوز اعلان رو از تنظیمات گوشی فعال کن')));
+                                set(() {
+                                  busy = true;
+                                  error = null;
+                                });
+                                try {
+                                  final id = existing?.id ?? const Uuid().v4();
+                                  final plan = FinancialPlan(
+                                      id: id,
+                                      type: type,
+                                      title: title.text.trim(),
+                                      amount: value,
+                                      saved: fromDisplay(
+                                          parseAmount(saved.text),
+                                          settings.unit),
+                                      cadence: type == 'goal' || type == 'event'
+                                          ? 'once'
+                                          : cadence,
+                                      dueAt: due,
+                                      dueDay: due == existing?.dueAt
+                                          ? existing?.dueDay ?? 0
+                                          : 0,
+                                      accountId: accountId,
+                                      categoryId: categoryId,
+                                      reminder: reminder,
+                                      debtId: [
+                                        'installment',
+                                        'check',
+                                        'credit_card'
+                                      ].contains(type)
+                                          ? debtId
+                                          : null);
+                                  await ref.repo.savePlan(plan.toJson());
+                                  final key =
+                                      '${ref.read(activeProfileProvider)}-$id';
+                                  await Reminders.cancel(key);
+                                  var allowed = true;
+                                  if (reminder) {
+                                    allowed = await Reminders.permissions();
+                                    if (allowed) {
+                                      await Reminders.schedule(
+                                          key, title.text.trim(), due);
+                                    }
+                                  }
+                                  ref.bump();
+                                  if (context.mounted) {
+                                    if (!allowed) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(const SnackBar(
+                                              content: Text(
+                                                  'برنامه ذخیره شد. برای یادآوری، مجوز اعلان رو از تنظیمات گوشی فعال کن')));
+                                    }
+                                    Navigator.pop(context);
+                                  }
+                                } catch (_) {
+                                  set(() {
+                                    busy = false;
+                                    error = 'ذخیره نشد. دوباره امتحان کن';
+                                  });
                                 }
-                                Navigator.pop(context);
-                              }
-                            } catch (_) {
-                              set(() {
-                                busy = false;
-                                error = 'ذخیره نشد. دوباره امتحان کن';
-                              });
-                            }
-                          },
-                    child: Text(busy ? 'دارم ذخیره می‌کنم…' : 'ذخیره')),
-              ])))));
-  title.dispose();
-  amount.dispose();
-  saved.dispose();
+                              },
+                        child: Text(busy ? 'دارم ذخیره می‌کنم…' : 'ذخیره')),
+                  ]))))));
 }

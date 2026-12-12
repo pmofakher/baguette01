@@ -5,6 +5,8 @@
 ## [0.4.0] - 2026-12-12
 
 ### فارسی (Persian)
+- حفظ صفحه و اطلاعات فرم‌ها هنگام قفل و باز شدن برنامه و اصلاح عمر کنترلرهای فرم هنگام بسته شدن پنجره‌ها، همراه با تست بازگشت خطا.
+- امضای ثابت انتشار با کلید اختصاصی محفوظ در GitHub Secrets برای نصب آپدیت‌های بعدی. امضای نسخهٔ ۰.۳.۴ متفاوت است و جابه‌جایی از آن نیاز به پشتیبان JSON و بازیابی دارد.
 - ذخیرهٔ اتمیک نمک و هش رمز ورود و تست ثبت، تغییر، غیرفعال‌سازی رمز و پذیرش رقم‌های فارسی.
 - اعتبارسنجی ساخت واقعی PDF فارسی و تثبیت نسخهٔ سازگار کتابخانهٔ تصویر. اصلاح محاسبهٔ ماندهٔ آغاز ماه برای انتقال‌ها و حساب‌های حذف‌شده با تست بازگشت خطا.
 - بازطراحی روشن با کارت‌های شیشه‌ای، پالت سبز، فونت آزاد وزیرمتن و سلسله‌مراتب خواناتر مبلغ‌ها و عنوان‌ها.
@@ -24,6 +26,8 @@
 - مهاجرت دیتابیس نسخهٔ ۳ به ۴ با حفظ داده‌ها، تست‌های محاسبات و امنیت پشتیبان، بررسی چیدمان باریک و فلش‌های راست‌چین، و تحلیل و تست خودکار پیش از ساخت APK در GitHub Actions.
 
 ### English
+- Preserve navigation and draft forms across app locking, and keep dialog controllers alive until closing transitions finish, with regression tests.
+- Sign CI releases with a persistent dedicated key stored in GitHub Secrets. Version 0.3.4 used a different certificate and requires JSON backup and restore for this one-time transition.
 - Refresh the interface with frosted glass cards, a soft green palette, bundled Vazirmatn fonts and clearer financial typography.
 - Pin release builds to the locally verified Flutter 3.47.9 toolchain.
 - Pin the image dependency compatible with PDF's archive APIs and test real Persian PDF generation. Reuse account-balance calculations for opening balances, including transfers involving archived accounts.

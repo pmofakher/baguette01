@@ -1,3 +1,4 @@
+import 'owned_controllers.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
@@ -118,7 +119,9 @@ Future<String?> askSecret(BuildContext context,
   final second = TextEditingController();
   final result = await showDialog<String>(
       context: context,
-      builder: (context) => StatefulBuilder(builder: (context, set) {
+      builder: (context) => OwnedControllers(
+          controllers: [first, second],
+          child: StatefulBuilder(builder: (context, set) {
             return AlertDialog(
                 title: Text(title),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -171,9 +174,8 @@ Future<String?> askSecret(BuildContext context,
                           : null,
                       child: const Text('ادامه'))
                 ]);
-          }));
-  first.dispose();
-  second.dispose();
+          })));
+
   return result;
 }
 
@@ -206,7 +208,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
       _pin.clear();
       _check();
     }
@@ -244,36 +247,40 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => _locked
-      ? Scaffold(
-          body: Center(
-              child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.lock_outline_rounded, size: 52),
-                    const SizedBox(height: 24),
-                    Text('باگت خودته، رمزش رو بزن',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 24),
-                    SizedBox(
-                        width: 240,
-                        child: TextField(
-                            controller: _pin,
-                            obscureText: true,
-                            maxLength: 4,
-                            textAlign: TextAlign.center,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                  RegExp('[0-9۰-۹٠-٩]'))
-                            ],
-                            decoration: InputDecoration(
-                                labelText: 'رمز ۴ رقمی', errorText: _error),
-                            onSubmitted: (_) => _unlock())),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                        onPressed: _busy ? null : _unlock,
-                        child: Text(_busy ? 'یه لحظه…' : 'باز کن')),
-                  ]))))
-      : widget.child;
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        ExcludeFocus(
+            excluding: _locked,
+            child: Offstage(offstage: _locked, child: widget.child)),
+        if (_locked)
+          Scaffold(
+              body: Center(
+                  child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.lock_outline_rounded, size: 52),
+                        const SizedBox(height: 24),
+                        Text('باگت خودته، رمزش رو بزن',
+                            style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                            width: 240,
+                            child: TextField(
+                                controller: _pin,
+                                obscureText: true,
+                                maxLength: 4,
+                                textAlign: TextAlign.center,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.allow(
+                                      RegExp('[0-9۰-۹٠-٩]'))
+                                ],
+                                decoration: InputDecoration(
+                                    labelText: 'رمز ۴ رقمی', errorText: _error),
+                                onSubmitted: (_) => _unlock())),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                            onPressed: _busy ? null : _unlock,
+                            child: Text(_busy ? 'یه لحظه…' : 'باز کن')),
+                      ])))),
+      ]);
 }

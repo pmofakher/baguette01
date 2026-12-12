@@ -12,8 +12,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import 'package:baguette/core/security.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 void main() {
+  testWidgets('closing the PIN dialog keeps controllers valid through the transition', (tester) async {
+    String? result;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () async { result = await askSecret(context, title: 'رمز', pin: true, confirm: true); }, child: const Text('تنظیم رمز'))))));
+    await tester.tap(find.text('تنظیم رمز'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '2468');
+    await tester.enterText(find.byType(TextField).at(1), '2468');
+    await tester.pump();
+    await tester.tap(find.text('ادامه'));
+    await tester.pumpAndSettle();
+    expect(result, '2468');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('locking and unlocking preserve the underlying navigator and draft', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final navigator = GlobalKey<NavigatorState>();
+    final draft = TextEditingController(text: 'draft');
+    await tester.pumpWidget(MaterialApp(navigatorKey: navigator,
+      builder: (context, child) => LockGate(child: child!), home: Scaffold(body: TextField(controller: draft))));
+    await tester.pumpAndSettle();
+    final state = navigator.currentState;
+    FlutterSecureStorage.setMockInitialValues({'pin_record': '{"salt":"AA==","hash":"AA=="}'});
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(find.text('باگت خودته، رمزش رو بزن'), findsOneWidget);
+    expect(navigator.currentState, same(state));
+    await AppSecurity.disable();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(navigator.currentState, same(state));
+    expect(draft.text, 'draft');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    draft.dispose();
+  });
   testWidgets(
       'RTL month arrows go to the previous month on the right and return on the left',
       (tester) async {

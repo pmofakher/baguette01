@@ -1,3 +1,4 @@
+import '../core/owned_controllers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/format.dart';
@@ -97,59 +98,61 @@ class BudgetPage extends ConsumerWidget {
     var rollover = item.rollover;
     await showDialog<void>(
         context: context,
-        builder: (context) => StatefulBuilder(
-            builder: (context, set) => AlertDialog(
-                    title: Text('بودجه ${item.category.name}'),
-                    content: SingleChildScrollView(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      TextField(
-                          controller: controller,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [ThousandsFormatter()],
-                          decoration: InputDecoration(
-                              labelText: 'مبلغ',
-                              suffixText: unitLabel(settings.unit))),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                          initialValue: cadence,
-                          items: budgetCadences.entries
-                              .map((e) => DropdownMenuItem(
-                                  value: e.key, child: Text(e.value)))
-                              .toList(),
-                          onChanged: (v) => set(() => cadence = v!)),
-                      SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('باقی‌مونده بره دوره بعد'),
-                          value: rollover,
-                          onChanged: (v) => set(() => rollover = v)),
-                    ])),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('بی‌خیال')),
-                      FilledButton(
-                          onPressed: () async {
-                            final now = DateTime.now();
-                            final selected = ref.read(periodProvider);
-                            final date = !now.isBefore(selected.start) &&
-                                    now.isBefore(selected.end)
-                                ? now
-                                : selected.start;
-                            await saveBudget(
-                                ref.repo,
-                                item.category,
-                                fromDisplay(parseAmount(controller.text),
-                                    settings.unit),
-                                cadence,
-                                rollover,
-                                date,
-                                settings.startDay);
-                            ref.bump();
-                            if (context.mounted) Navigator.pop(context);
-                          },
-                          child: const Text('ذخیره'))
-                    ])));
-    controller.dispose();
+        builder: (context) => OwnedControllers(
+            controllers: [controller],
+            child: StatefulBuilder(
+                builder: (context, set) => AlertDialog(
+                        title: Text('بودجه ${item.category.name}'),
+                        content: SingleChildScrollView(
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                              TextField(
+                                  controller: controller,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [ThousandsFormatter()],
+                                  decoration: InputDecoration(
+                                      labelText: 'مبلغ',
+                                      suffixText: unitLabel(settings.unit))),
+                              const SizedBox(height: 16),
+                              DropdownButtonFormField<String>(
+                                  initialValue: cadence,
+                                  items: budgetCadences.entries
+                                      .map((e) => DropdownMenuItem(
+                                          value: e.key, child: Text(e.value)))
+                                      .toList(),
+                                  onChanged: (v) => set(() => cadence = v!)),
+                              SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('باقی‌مونده بره دوره بعد'),
+                                  value: rollover,
+                                  onChanged: (v) => set(() => rollover = v)),
+                            ])),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('بی‌خیال')),
+                          FilledButton(
+                              onPressed: () async {
+                                final now = DateTime.now();
+                                final selected = ref.read(periodProvider);
+                                final date = !now.isBefore(selected.start) &&
+                                        now.isBefore(selected.end)
+                                    ? now
+                                    : selected.start;
+                                await saveBudget(
+                                    ref.repo,
+                                    item.category,
+                                    fromDisplay(parseAmount(controller.text),
+                                        settings.unit),
+                                    cadence,
+                                    rollover,
+                                    date,
+                                    settings.startDay);
+                                ref.bump();
+                                if (context.mounted) Navigator.pop(context);
+                              },
+                              child: const Text('ذخیره'))
+                        ]))));
   }
 }

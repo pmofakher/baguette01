@@ -1,3 +1,4 @@
+import '../core/owned_controllers.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -236,7 +237,9 @@ Future<void> _profiles(BuildContext context, WidgetRef ref) async {
   }
   final selected = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => OwnedControllers(
+          controllers: [name],
+          child: AlertDialog(
               title: const Text('کدوم حساب؟'),
               content: SizedBox(
                   width: 350,
@@ -265,8 +268,8 @@ Future<void> _profiles(BuildContext context, WidgetRef ref) async {
                       if (context.mounted) Navigator.pop(context, id);
                     },
                     child: const Text('حساب بساز'))
-              ]));
-  name.dispose();
+              ])));
+
   if (selected != null && context.mounted) {
     await ref.read(switchProfileProvider)(selected);
   }

@@ -40,7 +40,18 @@ jobs:
       - name: Test
         run: flutter test --no-pub
 
+      - name: Prepare persistent release signing key
+        env:
+          BAGUETTE_KEYSTORE_B64: ${{ secrets.BAGUETTE_KEYSTORE_B64 }}
+        run: |
+          test -n "$BAGUETTE_KEYSTORE_B64"
+          printf '%s' "$BAGUETTE_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/baguette-release.jks"
+          chmod 600 "$RUNNER_TEMP/baguette-release.jks"
+
       - name: Build APK
+        env:
+          BAGUETTE_KEYSTORE_PATH: ${{ runner.temp }}/baguette-release.jks
+          BAGUETTE_KEYSTORE_PASSWORD: ${{ secrets.BAGUETTE_KEYSTORE_PASSWORD }}
         run: flutter build apk --release
 
       - name: Upload APK

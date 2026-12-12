@@ -30,11 +30,21 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseKeystore = System.getenv("BAGUETTE_KEYSTORE_PATH")
+    if (!releaseKeystore.isNullOrBlank()) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("BAGUETTE_KEYSTORE_PASSWORD")
+            keyAlias = "baguette"
+            keyPassword = System.getenv("BAGUETTE_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (releaseKeystore.isNullOrBlank()) "debug" else "release"
+            )
         }
     }
 }

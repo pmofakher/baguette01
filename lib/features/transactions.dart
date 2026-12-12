@@ -1,3 +1,4 @@
+import '../core/owned_controllers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -687,70 +688,75 @@ Future<void> _splitExpense(BuildContext context, WidgetRef ref, Txn txn) async {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => StatefulBuilder(
-          builder: (context, set) => SizedBox(
-              height: MediaQuery.sizeOf(context).height * .85,
-              child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      24, 24, 24, MediaQuery.viewInsetsOf(context).bottom),
-                  child: Column(children: [
-                    Text('تقسیم ${money(txn.amount, unit)} ${unitLabel(unit)}',
-                        style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 16),
-                    Expanded(
-                        child: ListView(children: [
-                      for (final c in categories)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: TextField(
-                                controller: controllers[c.id],
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [ThousandsFormatter()],
-                                decoration: InputDecoration(labelText: c.name),
-                                onChanged: (_) => set(() {})))
-                    ])),
-                    Text(
-                        'باقی‌مونده ${money(txn.amount - controllers.values.fold<int>(0, (a, c) => a + fromDisplay(parseAmount(c.text), unit)), unit)} ${unitLabel(unit)}'),
-                    if (error != null)
-                      Text(error!,
-                          style: const TextStyle(color: BColors.expenseText)),
-                    FilledButton(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                set(() => busy = true);
-                                try {
-                                  final parts = {
-                                    for (final c in categories)
-                                      if (parseAmount(controllers[c.id]!.text) >
-                                          0)
-                                        c.id: fromDisplay(
-                                            parseAmount(
-                                                controllers[c.id]!.text),
-                                            unit)
-                                  };
-                                  await ref.repo.splitTxn(txn, parts);
-                                  ref.bump();
-                                  if (context.mounted) Navigator.pop(context);
-                                } catch (_) {
-                                  set(() {
-                                    busy = false;
-                                    error =
-                                        'حداقل دو دسته انتخاب کن. جمعش باید با مبلغ تراکنش یکی باشه';
-                                  });
-                                }
-                              },
-                        child: const Text('تقسیم کن')),
-                    TextButton(
-                        onPressed: () async {
-                          await ref.repo.db.delete('transaction_splits',
-                              where: 'txn_id=?', whereArgs: [txn.id]);
-                          ref.bump();
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                        child: const Text('تقسیم‌بندی رو بردار')),
-                  ])))));
-  for (final controller in controllers.values) {
-    controller.dispose();
-  }
+      builder: (context) => OwnedControllers(
+          controllers: controllers.values.toList(),
+          child: StatefulBuilder(
+              builder: (context, set) => SizedBox(
+                  height: MediaQuery.sizeOf(context).height * .85,
+                  child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          24, 24, 24, MediaQuery.viewInsetsOf(context).bottom),
+                      child: Column(children: [
+                        Text(
+                            'تقسیم ${money(txn.amount, unit)} ${unitLabel(unit)}',
+                            style: Theme.of(context).textTheme.titleLarge),
+                        const SizedBox(height: 16),
+                        Expanded(
+                            child: ListView(children: [
+                          for (final c in categories)
+                            Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: TextField(
+                                    controller: controllers[c.id],
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [ThousandsFormatter()],
+                                    decoration:
+                                        InputDecoration(labelText: c.name),
+                                    onChanged: (_) => set(() {})))
+                        ])),
+                        Text(
+                            'باقی‌مونده ${money(txn.amount - controllers.values.fold<int>(0, (a, c) => a + fromDisplay(parseAmount(c.text), unit)), unit)} ${unitLabel(unit)}'),
+                        if (error != null)
+                          Text(error!,
+                              style:
+                                  const TextStyle(color: BColors.expenseText)),
+                        FilledButton(
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    set(() => busy = true);
+                                    try {
+                                      final parts = {
+                                        for (final c in categories)
+                                          if (parseAmount(
+                                                  controllers[c.id]!.text) >
+                                              0)
+                                            c.id: fromDisplay(
+                                                parseAmount(
+                                                    controllers[c.id]!.text),
+                                                unit)
+                                      };
+                                      await ref.repo.splitTxn(txn, parts);
+                                      ref.bump();
+                                      if (context.mounted) {
+                                        Navigator.pop(context);
+                                      }
+                                    } catch (_) {
+                                      set(() {
+                                        busy = false;
+                                        error =
+                                            'حداقل دو دسته انتخاب کن. جمعش باید با مبلغ تراکنش یکی باشه';
+                                      });
+                                    }
+                                  },
+                            child: const Text('تقسیم کن')),
+                        TextButton(
+                            onPressed: () async {
+                              await ref.repo.db.delete('transaction_splits',
+                                  where: 'txn_id=?', whereArgs: [txn.id]);
+                              ref.bump();
+                              if (context.mounted) Navigator.pop(context);
+                            },
+                            child: const Text('تقسیم‌بندی رو بردار')),
+                      ]))))));
 }
