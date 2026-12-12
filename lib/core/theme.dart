@@ -49,6 +49,7 @@ ThemeData buildTheme() {
           bodySmall: const TextStyle(fontSize: 12, height: 1.5),
         )
         .apply(
+            fontFamily: kFont,
             bodyColor: BColors.primaryDark, displayColor: BColors.primaryDark),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xBFFFFFFF),
