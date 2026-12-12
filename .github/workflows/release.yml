@@ -59,11 +59,13 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -x "$apksigner"
-          certificate=$("$apksigner" verify --print-certs "$apk")
+          certificates=$("$apksigner" verify --print-certs "$apk")
+          fingerprints=$(sed -nE 's/^Signer .+ certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' <<< "$certificates" | tr '[:upper:]' '[:lower:]' | sort -u)
           # SHA-256 fingerprint of the published v0.4.0 signing certificate.
           expected=f330c37f9d99c90cdfeda31870aeaa5f4e08f95a2a4d7beed5aa7080d2c1dc2a
-          if ! grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" <<< "$certificate"; then
-            echo '::error::APK certificate differs from v0.4.0. Android would reject this update.'
+          printf '%s\n' "$certificates"
+          if [[ "$fingerprints" != "$expected" ]]; then
+            echo '::error::Could not verify that all APK signing certificates match v0.4.0.'
             exit 1
           fi
 
