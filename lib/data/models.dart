@@ -6,7 +6,7 @@ enum Necessity { essential, optional, fun }
 
 enum DebtDir { debt, credit }
 
-enum AssetGroup { bank, gold, crypto, stock, cash, other }
+enum AssetGroup { bank, gold, crypto, stock, cash, other, currency }
 
 extension TxnKindX on TxnKind {
   String get label => switch (this) {
@@ -32,6 +32,7 @@ extension AssetGroupX on AssetGroup {
         AssetGroup.stock => 'سهام',
         AssetGroup.cash => 'نقد',
         AssetGroup.other => 'سایر',
+        AssetGroup.currency => 'ارز',
       };
 }
 
@@ -50,12 +51,14 @@ class Settings {
   final int startDay;
   final bool onboarded;
   final bool autoSmsSync;
+  final bool gregorian;
   const Settings({
     this.name = '',
     this.unit = Unit.toman,
     this.startDay = 1,
     this.onboarded = false,
     this.autoSmsSync = true,
+    this.gregorian = false,
   });
 
   Settings copyWith({
@@ -64,6 +67,7 @@ class Settings {
     int? startDay,
     bool? onboarded,
     bool? autoSmsSync,
+    bool? gregorian,
   }) =>
       Settings(
         name: name ?? this.name,
@@ -71,6 +75,7 @@ class Settings {
         startDay: startDay ?? this.startDay,
         onboarded: onboarded ?? this.onboarded,
         autoSmsSync: autoSmsSync ?? this.autoSmsSync,
+        gregorian: gregorian ?? this.gregorian,
       );
 }
 
@@ -132,6 +137,7 @@ class Category {
   final String emoji;
   final int budget; // ریال، ماهانه؛ 0 یعنی بدون بودجه
   final bool leak; // در تشخیص نشتی حساب شود
+  final bool enabled;
   const Category({
     required this.id,
     required this.name,
@@ -139,9 +145,15 @@ class Category {
     this.emoji = '🏷️',
     this.budget = 0,
     this.leak = true,
+    this.enabled = true,
   });
 
-  Category copyWith({String? name, String? emoji, int? budget, bool? leak}) =>
+  Category copyWith(
+          {String? name,
+          String? emoji,
+          int? budget,
+          bool? leak,
+          bool? enabled}) =>
       Category(
         id: id,
         name: name ?? this.name,
@@ -149,6 +161,7 @@ class Category {
         emoji: emoji ?? this.emoji,
         budget: budget ?? this.budget,
         leak: leak ?? this.leak,
+        enabled: enabled ?? this.enabled,
       );
 
   Map<String, dynamic> toJson() => {
@@ -158,6 +171,7 @@ class Category {
         'emoji': emoji,
         'budget': budget,
         'leak': leak ? 1 : 0,
+        'enabled': enabled ? 1 : 0,
       };
 
   factory Category.fromJson(Map<String, dynamic> j) => Category(
@@ -167,6 +181,7 @@ class Category {
         emoji: (j['emoji'] as String?) ?? '🏷️',
         budget: _i(j['budget']),
         leak: _i(j['leak']) == 1,
+        enabled: j['enabled'] != 0,
       );
 }
 
@@ -182,6 +197,10 @@ class Txn {
   final bool isFixed;
   final String note;
   final DateTime occurredAt;
+  final bool ignored;
+  final bool approved;
+  final bool investment;
+  final String? eventId;
   const Txn({
     required this.id,
     required this.kind,
@@ -194,6 +213,10 @@ class Txn {
     this.isFixed = false,
     this.note = '',
     required this.occurredAt,
+    this.ignored = false,
+    this.approved = false,
+    this.investment = false,
+    this.eventId,
   });
 
   Txn copyWith({
@@ -209,6 +232,10 @@ class Txn {
     bool? isFixed,
     String? note,
     DateTime? occurredAt,
+    bool? ignored,
+    bool? approved,
+    bool? investment,
+    String? eventId,
   }) =>
       Txn(
         id: id ?? this.id,
@@ -222,6 +249,10 @@ class Txn {
         isFixed: isFixed ?? this.isFixed,
         note: note ?? this.note,
         occurredAt: occurredAt ?? this.occurredAt,
+        ignored: ignored ?? this.ignored,
+        approved: approved ?? this.approved,
+        investment: investment ?? this.investment,
+        eventId: eventId ?? this.eventId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -236,6 +267,10 @@ class Txn {
         'is_fixed': isFixed ? 1 : 0,
         'note': note,
         'occurred_at': occurredAt.millisecondsSinceEpoch,
+        'ignored': ignored ? 1 : 0,
+        'approved': approved ? 1 : 0,
+        'investment': investment ? 1 : 0,
+        'event_id': eventId,
       };
 
   factory Txn.fromJson(Map<String, dynamic> j) => Txn(
@@ -251,6 +286,10 @@ class Txn {
         isFixed: _i(j['is_fixed']) == 1,
         note: (j['note'] as String?) ?? '',
         occurredAt: DateTime.fromMillisecondsSinceEpoch(_i(j['occurred_at'])),
+        ignored: _i(j['ignored']) == 1,
+        approved: _i(j['approved']) == 1,
+        investment: _i(j['investment']) == 1,
+        eventId: j['event_id'] as String?,
       );
 }
 
@@ -260,12 +299,16 @@ class Asset {
   final AssetGroup group;
   final int amount; // ارزش به ریال
   final String note;
+  final String instrument;
+  final double quantity;
   const Asset({
     required this.id,
     required this.name,
     required this.group,
     required this.amount,
     this.note = '',
+    this.instrument = '',
+    this.quantity = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -274,6 +317,8 @@ class Asset {
         'grp': group.name,
         'amount': amount,
         'note': note,
+        'instrument': instrument,
+        'quantity': quantity,
       };
 
   factory Asset.fromJson(Map<String, dynamic> j) => Asset(
@@ -282,6 +327,8 @@ class Asset {
         group: enumByName(AssetGroup.values, j['grp'], AssetGroup.other),
         amount: _i(j['amount']),
         note: (j['note'] as String?) ?? '',
+        instrument: j['instrument'] as String? ?? '',
+        quantity: (j['quantity'] as num?)?.toDouble() ?? 0,
       );
 }
 

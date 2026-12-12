@@ -5,8 +5,18 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../data/models.dart';
 
 const monthNames = [
-  'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
-  'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند',
+  'فروردین',
+  'اردیبهشت',
+  'خرداد',
+  'تیر',
+  'مرداد',
+  'شهریور',
+  'مهر',
+  'آبان',
+  'آذر',
+  'دی',
+  'بهمن',
+  'اسفند',
 ];
 
 String groupDigits(int v) {
@@ -40,6 +50,18 @@ int parseAmount(String s) {
   return int.tryParse(out.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 }
 
+double parseQuantity(String value) {
+  const persian = '۰۱۲۳۴۵۶۷۸۹';
+  const arabic = '٠١٢٣٤٥٦٧٨٩';
+  var normalized = value.replaceAll('٫', '.').replaceAll(',', '');
+  for (var i = 0; i < 10; i++) {
+    normalized =
+        normalized.replaceAll(persian[i], '$i').replaceAll(arabic[i], '$i');
+  }
+  final result = double.tryParse(normalized) ?? 0;
+  return result.isFinite && result >= 0 ? result : 0;
+}
+
 class ThousandsFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue old, TextEditingValue n) {
@@ -61,31 +83,39 @@ String jDate(DateTime d) {
   return '${j.year}/${j.month}/${j.day}';
 }
 
+String displayDate(DateTime date, bool gregorian) => gregorian
+    ? '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}'
+    : jDate(date);
+
 String hm(DateTime d) =>
     '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-String dayLabel(DateTime d) {
+String dayLabel(DateTime d, {bool gregorian = false}) {
   final now = DateTime.now();
   final diff = DateTime(now.year, now.month, now.day)
       .difference(DateTime(d.year, d.month, d.day))
       .inDays;
   if (diff == 0) return 'امروز';
   if (diff == 1) return 'دیروز';
-  return jDate(d);
+  return displayDate(d, gregorian);
 }
 
 /// ماه مالی جاری (با احتساب «روز شروع ماه مالی»)
 Jalali currentAnchor(int startDay) {
   final j = Jalali.now();
   final first = Jalali(j.year, j.month, 1);
-  return j.day < startDay ? addMonths(first, -1) : first;
+  return j.day < startDay.clamp(1, j.monthLength)
+      ? addMonths(first, -1)
+      : first;
 }
 
 DateTimeRange periodOf(Jalali anchor, int startDay) {
   final n = addMonths(anchor, 1);
   return DateTimeRange(
-    start: Jalali(anchor.year, anchor.month, startDay).toDateTime(),
-    end: Jalali(n.year, n.month, startDay).toDateTime(),
+    start:
+        Jalali(anchor.year, anchor.month, startDay.clamp(1, anchor.monthLength))
+            .toDateTime(),
+    end: Jalali(n.year, n.month, startDay.clamp(1, n.monthLength)).toDateTime(),
   );
 }
 

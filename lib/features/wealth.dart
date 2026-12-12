@@ -7,6 +7,9 @@ import '../core/theme.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
 import '../state/providers.dart';
+import '../services/market_service.dart';
+import 'market_panel.dart';
+import '../services/reminders.dart';
 
 class WealthPage extends ConsumerWidget {
   const WealthPage({super.key});
@@ -20,27 +23,35 @@ class WealthPage extends ConsumerWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('دارایی و بدهی'),
-          bottom: const TabBar(
-              tabs: [Tab(text: 'سرمایه‌ها'), Tab(text: 'بدهکاری'), Tab(text: 'طلبکاری')]),
+          bottom: const TabBar(tabs: [
+            Tab(text: 'سرمایه‌ها'),
+            Tab(text: 'بدهکاری'),
+            Tab(text: 'طلبکاری')
+          ]),
         ),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.all(20),
             child: SectionCard(
               color: BColors.balanceBg,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('اجماع سرمایه‌ها (خالص)',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Center(child: MoneyText(nw?.total ?? 0, unit, size: 26, sign: true)),
-                if (nw != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'حساب‌ها ${money(nw.accounts, unit)} + سرمایه‌ها ${money(nw.assets, unit)} + طلب ${money(nw.credits, unit)} − بدهی ${money(nw.debts, unit)}',
-                    style: const TextStyle(fontSize: 11, color: BColors.primary),
-                  ),
-                ],
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('دارایی خالص',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Center(
+                        child: MoneyText(nw?.total ?? 0, unit,
+                            size: 26, sign: true)),
+                    if (nw != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'حساب‌ها ${money(nw.accounts, unit)} + سرمایه‌ها ${money(nw.assets, unit)} + طلب ${money(nw.credits, unit)} − بدهی ${money(nw.debts, unit)}',
+                        style: const TextStyle(
+                            fontSize: 12, color: BColors.primary),
+                      ),
+                    ],
+                  ]),
             ),
           ),
           const Expanded(
@@ -63,6 +74,7 @@ class _AssetsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider).unit;
     final items = ref.watch(assetsProvider).valueOrNull ?? [];
+    final quotes = ref.watch(marketProvider).valueOrNull ?? {};
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       floatingActionButton: FloatingActionButton(
@@ -72,61 +84,116 @@ class _AssetsTab extends ConsumerWidget {
       ),
       body: items.isEmpty
           ? const Center(child: EmptyState('هنوز سرمایه‌ای ثبت نشده'))
-          : ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 100), children: [
-              for (final a in items)
-                Dismissible(
-                  key: ValueKey(a.id),
-                  background: Container(color: BColors.expenseCard),
-                  confirmDismiss: (_) => confirm(context, 'حذف «${a.name}»؟'),
-                  onDismissed: (_) async {
-                    await ref.repo.deleteAsset(a.id);
-                    ref.bump();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Material(
-                      color: BColors.tertiary,
-                      borderRadius: BorderRadius.circular(14),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                        title: Text(a.name),
-                        subtitle: Text(a.group.label, style: const TextStyle(fontSize: 11)),
-                        trailing: MoneyText(a.amount, unit, size: 14),
-                        onTap: () => _assetSheet(context, ref, existing: a),
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+              children: [
+                  const MarketPanel(),
+                  const SizedBox(height: 16),
+                  for (final a in items)
+                    Dismissible(
+                      key: ValueKey(a.id),
+                      background: Container(color: BColors.expenseCard),
+                      confirmDismiss: (_) =>
+                          confirm(context, 'حذف «${a.name}»؟'),
+                      onDismissed: (_) async {
+                        await ref.repo.deleteAsset(a.id);
+                        ref.bump();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Material(
+                          color: BColors.tertiary,
+                          borderRadius: BorderRadius.circular(14),
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            title: Text(a.name),
+                            subtitle: Text(
+                                a.instrument.isEmpty
+                                    ? a.group.label
+                                    : '${a.quantity} ${a.instrument == 'usd' ? 'دلار' : 'گرم طلای ۱۸ عیار'}${quotes[a.instrument] == null ? ' · ارزش ثبت‌شده' : quotes[a.instrument]!.stale ? ' · نرخ قدیمی' : ''}',
+                                style: const TextStyle(fontSize: 12)),
+                            trailing: MoneyText(assetValue(a, quotes), unit,
+                                size: 16),
+                            onTap: () => _assetSheet(context, ref, existing: a),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-            ]),
+                ]),
     );
   }
 }
 
-Future<void> _assetSheet(BuildContext context, WidgetRef ref, {Asset? existing}) {
+Future<void> _assetSheet(BuildContext context, WidgetRef ref,
+    {Asset? existing}) {
   final unit = ref.read(settingsProvider).unit;
   final name = TextEditingController(text: existing?.name ?? '');
   final amount = TextEditingController(
-      text: existing == null ? '' : groupDigits(toDisplay(existing.amount, unit)));
-  var group = existing?.group ?? AssetGroup.bank;
+      text: existing == null
+          ? ''
+          : groupDigits(toDisplay(existing.amount, unit)));
+  var group = existing?.group ?? AssetGroup.other;
+  var instrument = existing?.instrument ?? '';
+  final quantity = TextEditingController(
+      text: existing == null || existing.quantity == 0
+          ? ''
+          : '${existing.quantity}');
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => Padding(
-        padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        padding: EdgeInsets.fromLTRB(
+            24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(existing == null ? 'سرمایه جدید' : 'ویرایش سرمایه',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
-          TextField(controller: name, decoration: const InputDecoration(hintText: 'نام (مثلاً ۲۵ گرم طلا)')),
+          TextField(
+              controller: name,
+              decoration:
+                  const InputDecoration(hintText: 'نام (مثلاً ۲۵ گرم طلا)')),
           const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+              initialValue: instrument,
+              decoration: const InputDecoration(labelText: 'قیمت‌گذاری'),
+              items: const [
+                DropdownMenuItem(value: '', child: Text('ارزش دستی')),
+                DropdownMenuItem(
+                    value: 'usd', child: Text('دلار با نرخ بازار')),
+                DropdownMenuItem(
+                    value: 'gold-18k', child: Text('طلای ۱۸ عیار با نرخ بازار'))
+              ],
+              onChanged: (v) => set(() {
+                    instrument = v!;
+                    if (instrument == 'gold-18k') group = AssetGroup.gold;
+                    if (instrument == 'usd') group = AssetGroup.currency;
+                  })),
+          if (instrument.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            TextField(
+                controller: quantity,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                    labelText: instrument == 'usd'
+                        ? 'چند دلار داری؟'
+                        : 'چند گرم طلا داری؟')),
+          ],
+          const SizedBox(height: 12),
           TextField(
             controller: amount,
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
             inputFormatters: [ThousandsFormatter()],
-            decoration: InputDecoration(hintText: 'ارزش کل', suffixText: unitLabel(unit)),
+            decoration: InputDecoration(
+                hintText: instrument.isEmpty
+                    ? 'ارزش کل'
+                    : 'ارزش ثبت‌شده برای زمان قطع اینترنت',
+                suffixText: unitLabel(unit)),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
@@ -140,18 +207,34 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref, {Asset? existing})
           FilledButton(
             onPressed: () async {
               if (name.text.trim().isEmpty) return;
+              if (instrument.isNotEmpty && parseQuantity(quantity.text) <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                    content: Text('مقدار دلار یا وزن طلا رو وارد کن')));
+                return;
+              }
+              final quote = ref.read(marketProvider).valueOrNull?[instrument];
+              final value = instrument.isNotEmpty && quote != null
+                  ? (parseQuantity(quantity.text) * quote.toman * 10).round()
+                  : fromDisplay(parseAmount(amount.text), unit);
+              if (value <= 0) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('ارزش دارایی رو وارد کن')));
+                return;
+              }
               await ref.repo.upsertAsset(Asset(
                 id: existing?.id ?? const Uuid().v4(),
                 name: name.text.trim(),
                 group: group,
-                amount: fromDisplay(parseAmount(amount.text), unit),
+                amount: value,
+                instrument: instrument,
+                quantity: instrument.isEmpty ? 0 : parseQuantity(quantity.text),
               ));
               ref.bump();
               if (ctx.mounted) Navigator.pop(ctx);
             },
             child: const Text('ذخیره'),
           ),
-        ]),
+        ])),
       ),
     ),
   );
@@ -173,43 +256,53 @@ class _DebtsTab extends ConsumerWidget {
         child: const Icon(Icons.add, size: 30),
       ),
       body: items.isEmpty
-          ? Center(child: EmptyState(dir == DebtDir.debt ? 'بدهی‌ای ثبت نشده' : 'طلبی ثبت نشده'))
-          : ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 100), children: [
-              for (final d in items)
-                Dismissible(
-                  key: ValueKey(d.id),
-                  background: Container(color: BColors.expenseCard),
-                  confirmDismiss: (_) => confirm(context, 'حذف مورد «${d.person}»؟'),
-                  onDismissed: (_) async {
-                    await ref.repo.deleteDebt(d.id);
-                    ref.bump();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Material(
-                      color: dir == DebtDir.debt
-                          ? BColors.expenseRow
-                          : BColors.incomeRow,
-                      borderRadius: BorderRadius.circular(14),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                        title: Text(d.person),
-                        subtitle: Text(
-                          [
-                            if (d.reason.isNotEmpty) d.reason,
-                            if (d.dueAt != null) 'سررسید ${jDate(d.dueAt!)}',
-                            if (d.paid > 0) 'تسویه‌شده: ${money(d.paid, unit)}',
-                          ].join(' • '),
-                          style: const TextStyle(fontSize: 11),
+          ? Center(
+              child: EmptyState(
+                  dir == DebtDir.debt ? 'بدهی‌ای ثبت نشده' : 'طلبی ثبت نشده'))
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+              children: [
+                  for (final d in items)
+                    Dismissible(
+                      key: ValueKey(d.id),
+                      background: Container(color: BColors.expenseCard),
+                      confirmDismiss: (_) =>
+                          confirm(context, 'حذف مورد «${d.person}»؟'),
+                      onDismissed: (_) async {
+                        await ref.repo.deleteDebt(d.id);
+                        await Reminders.cancel(
+                            '${ref.read(activeProfileProvider)}-debt-${d.id}');
+                        ref.bump();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Material(
+                          color: dir == DebtDir.debt
+                              ? BColors.expenseRow
+                              : BColors.incomeRow,
+                          borderRadius: BorderRadius.circular(14),
+                          child: ListTile(
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            title: Text(d.person),
+                            subtitle: Text(
+                              [
+                                if (d.reason.isNotEmpty) d.reason,
+                                if (d.dueAt != null)
+                                  'سررسید ${displayDate(d.dueAt!, ref.read(settingsProvider).gregorian)}، ${hm(d.dueAt!)}',
+                                if (d.paid > 0)
+                                  'تسویه‌شده: ${money(d.paid, unit)}',
+                              ].join(' • '),
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: MoneyText(d.remaining, unit, size: 14),
+                            onTap: () =>
+                                _debtSheet(context, ref, dir, existing: d),
+                          ),
                         ),
-                        trailing: MoneyText(d.remaining, unit, size: 14),
-                        onTap: () => _debtSheet(context, ref, dir, existing: d),
                       ),
                     ),
-                  ),
-                ),
-            ]),
+                ]),
     );
   }
 }
@@ -220,7 +313,9 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
   final person = TextEditingController(text: existing?.person ?? '');
   final reason = TextEditingController(text: existing?.reason ?? '');
   final amount = TextEditingController(
-      text: existing == null ? '' : groupDigits(toDisplay(existing.amount, unit)));
+      text: existing == null
+          ? ''
+          : groupDigits(toDisplay(existing.amount, unit)));
   final paid = TextEditingController(
       text: existing == null || existing.paid == 0
           ? ''
@@ -232,22 +327,27 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => Padding(
-        padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+            24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(isDebt ? 'بدهی' : 'طلب',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 14),
             TextField(
                 controller: person,
-                decoration: InputDecoration(hintText: isDebt ? 'به چه کسی بدهکاری؟' : 'از چه کسی طلب داری؟')),
+                decoration: InputDecoration(
+                    hintText:
+                        isDebt ? 'به چه کسی بدهکاری؟' : 'از چه کسی طلب داری؟')),
             const SizedBox(height: 10),
             TextField(
               controller: amount,
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
-              decoration: InputDecoration(hintText: 'مبلغ کل', suffixText: unitLabel(unit)),
+              decoration: InputDecoration(
+                  hintText: 'مبلغ کل', suffixText: unitLabel(unit)),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -255,39 +355,67 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
-              decoration: InputDecoration(hintText: 'تا الان تسویه شده', suffixText: unitLabel(unit)),
+              decoration: InputDecoration(
+                  hintText: 'تا الان تسویه شده', suffixText: unitLabel(unit)),
             ),
             const SizedBox(height: 10),
-            TextField(controller: reason, decoration: const InputDecoration(hintText: 'بابت (اختیاری)')),
+            TextField(
+                controller: reason,
+                decoration: const InputDecoration(hintText: 'بابت (اختیاری)')),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.event),
-                  label: Text(due == null ? 'سررسید (اختیاری)' : jDate(due!)),
+                  label: Text(due == null
+                      ? 'سررسید (اختیاری)'
+                      : '${displayDate(due!, ref.read(settingsProvider).gregorian)} ${hm(due!)}'),
                   onPressed: () async {
-                    final d = await showJalaliPicker(ctx, due ?? DateTime.now());
-                    if (d != null) set(() => due = d);
+                    final d = await showAppDatePicker(
+                        ctx, due ?? DateTime.now(),
+                        gregorian: ref.read(settingsProvider).gregorian);
+                    if (d == null || !ctx.mounted) return;
+                    final time = await showTimePicker(
+                        context: ctx,
+                        initialTime:
+                            TimeOfDay.fromDateTime(due ?? DateTime.now()));
+                    if (time != null) {
+                      set(() => due = DateTime(
+                          d.year, d.month, d.day, time.hour, time.minute));
+                    }
                   },
                 ),
               ),
               if (due != null)
-                IconButton(onPressed: () => set(() => due = null), icon: const Icon(Icons.close)),
+                IconButton(
+                    onPressed: () => set(() => due = null),
+                    icon: const Icon(Icons.close)),
             ]),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () async {
                 final a = fromDisplay(parseAmount(amount.text), unit);
                 if (person.text.trim().isEmpty || a <= 0) return;
+                final debtId = existing?.id ?? const Uuid().v4();
+                final paidAmount = fromDisplay(parseAmount(paid.text), unit);
+                if (paidAmount > a) return;
                 await ref.repo.upsertDebt(DebtItem(
-                  id: existing?.id ?? const Uuid().v4(),
+                  id: debtId,
                   direction: dir,
                   person: person.text.trim(),
                   amount: a,
-                  paid: fromDisplay(parseAmount(paid.text), unit),
+                  paid: paidAmount,
                   reason: reason.text.trim(),
                   dueAt: due,
                 ));
+                final key = '${ref.read(activeProfileProvider)}-debt-$debtId';
+                await Reminders.cancel(key);
+                if (due != null &&
+                    paidAmount < a &&
+                    await Reminders.permissions()) {
+                  await Reminders.schedule(
+                      key, 'بدهی ${person.text.trim()}', due!);
+                }
                 ref.bump();
                 if (ctx.mounted) Navigator.pop(ctx);
               },

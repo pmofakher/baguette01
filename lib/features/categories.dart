@@ -35,7 +35,9 @@ class _CatList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cats = ref.watch(categoriesProvider(kind)).valueOrNull ?? [];
+    final cats = (ref.watch(categoryCatalogProvider).valueOrNull ?? [])
+        .where((c) => c.kind == kind)
+        .toList();
     final unit = ref.watch(settingsProvider).unit;
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
@@ -46,27 +48,39 @@ class _CatList extends ConsumerWidget {
       ),
       body: cats.isEmpty
           ? const Center(child: EmptyState('دسته‌ای نیست'))
-          : ListView(padding: const EdgeInsets.fromLTRB(24, 12, 24, 100), children: [
-              for (final c in cats)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Material(
-                    color: BColors.tertiary,
-                    borderRadius: BorderRadius.circular(14),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      leading: Text(c.emoji, style: const TextStyle(fontSize: 22)),
-                      title: Text(c.name),
-                      subtitle: kind == TxnKind.expense && c.budget > 0
-                          ? Text('بودجه: ${money(c.budget, unit)} ${unitLabel(unit)}',
-                              style: const TextStyle(fontSize: 11))
-                          : null,
-                      onTap: () =>
-                          showCategorySheet(context, ref, kind: kind, existing: c),
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 100),
+              children: [
+                  for (final c in cats)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Material(
+                        color: BColors.tertiary,
+                        borderRadius: BorderRadius.circular(14),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                          leading: Text(c.emoji,
+                              style: const TextStyle(fontSize: 22)),
+                          trailing: Switch(
+                              value: c.enabled,
+                              onChanged: (v) async {
+                                await ref.repo
+                                    .upsertCategory(c.copyWith(enabled: v));
+                                ref.bump();
+                              }),
+                          title: Text(c.name),
+                          subtitle: kind == TxnKind.expense && c.budget > 0
+                              ? Text(
+                                  'بودجه: ${money(c.budget, unit)} ${unitLabel(unit)}',
+                                  style: const TextStyle(fontSize: 12))
+                              : null,
+                          onTap: () => showCategorySheet(context, ref,
+                              kind: kind, existing: c),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-            ]),
+                ]),
     );
   }
 }
@@ -91,7 +105,8 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
             24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(existing == null ? 'افزودن دسته جدید' : 'ویرایش دسته',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
           Row(children: [
             SizedBox(
@@ -119,7 +134,8 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
               decoration: InputDecoration(
-                  hintText: 'بودجه ماهانه (اختیاری)', suffixText: unitLabel(unit)),
+                  hintText: 'بودجهٔ هر دوره (اختیاری)',
+                  suffixText: unitLabel(unit)),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -135,13 +151,15 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
                 padding: const EdgeInsets.only(left: 10),
                 child: IconButton(
                   onPressed: () async {
-                    if (await confirm(ctx, 'این دسته حذف شود؟ تراکنش‌های قبلی می‌مانند.')) {
+                    if (await confirm(
+                        ctx, 'این دسته حذف شود؟ تراکنش‌های قبلی می‌مانند.')) {
                       await ref.repo.deleteCategory(existing.id);
                       ref.bump();
                       if (ctx.mounted) Navigator.pop(ctx);
                     }
                   },
-                  icon: const Icon(Icons.delete_outline, color: BColors.expenseText),
+                  icon: const Icon(Icons.delete_outline,
+                      color: BColors.expenseText),
                 ),
               ),
             Expanded(
@@ -152,9 +170,11 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
                     id: existing?.id ?? const Uuid().v4(),
                     name: name.text.trim(),
                     kind: kind,
-                    emoji: emoji.text.trim().isEmpty ? '🏷️' : emoji.text.trim(),
+                    emoji:
+                        emoji.text.trim().isEmpty ? '🏷️' : emoji.text.trim(),
                     budget: fromDisplay(parseAmount(budget.text), unit),
                     leak: leak,
+                    enabled: existing?.enabled ?? true,
                   );
                   await ref.repo.upsertCategory(c);
                   ref.bump();

@@ -2,6 +2,37 @@
 
 ---
 
+## [0.4.0] - 2026-12-12
+
+### فارسی (Persian)
+- بازطراحی روشن با کارت‌های شیشه‌ای، پالت سبز، فونت آزاد وزیرمتن و سلسله‌مراتب خواناتر مبلغ‌ها و عنوان‌ها.
+- آنبوردینگ مرحله‌ای با انتخاب دسته‌های دلخواه، روز شروع ماه مالی و رمز چهاررقمی. امکان تغییر دسته‌های فعال و قفل از تنظیمات.
+- ذخیرهٔ هش رمز با PBKDF2 و نمک تصادفی، محدودیت تلاش ناموفق و قفل هنگام خروج از برنامه. داده‌های مالی در SQLCipher رمزگذاری می‌شوند. پشتیبان قابل انتقال با AES-GCM و رمز مستقل ساخته می‌شود.
+- پروفایل‌های مالی مستقل، حساب بانکی، کارت و پول نقد. اصلاح جهت فلش‌های ماه و پشتیبانی از نمایش و انتخاب تاریخ شمسی و میلادی.
+- بودجهٔ روزانه، هفتگی، ماهانه و سالانه با پیش‌فرض ماهانه، انتقال ماندهٔ مثبت به دورهٔ بعد و پیشنهاد خرج روزانه بر اساس سه ماه قبل. هشدار نزدیک شدن به ۸۰٪ و تمام شدن بودجه.
+- نمایش ماندهٔ حساب‌ها در آغاز ماه، پول آزاد روزانه، دارایی خالص و نرخ پس‌انداز. جای بنر استاندارد در صفحهٔ اصلی.
+- ارزش‌گذاری مقدار دلار و وزن طلای ۱۸ عیار با API رایگان NerkhAra، نمایش زمان نرخ و وضعیت قدیمی یا قطع اتصال، و معادل دلاری درآمد و خرج با نرخ فعلی. منبع هر ده دقیقه به‌روز می‌شود.
+- نمودارهای مستقل خرج، درآمد و مبالغ سرمایه‌گذاری در بازه‌های سه‌ماهه، شش‌ماهه و سالانه، تحلیل خرج‌های انتخابی، مرور و تأیید خرج‌های ماه و خروجی PDF فارسی.
+- برنامه‌های مالی برای قسط، چک، اجاره، قبض، حقوق پیش‌بینی‌شده، سررسید کارت اعتباری، یادآوری دلخواه، پروژه، سفر و هدف پس‌انداز. ثبت دریافت یا پرداخت، ساخت موعد بعدی و اتصال قسط به بدهی بدون دوباره‌شماری.
+- اعلان‌های محلی سررسید و مرور ماه با بازیابی پس از راه‌اندازی گوشی. ساعت دقیق به مجوز سیستم‌عامل وابسته است.
+- نادیده گرفتن تراکنش در گزارش‌ها، تقسیم یک خرج بین چند دسته، برچسب سرمایه‌گذاری و پیشنهاد ثبت دوبارهٔ خرج‌های تکراری.
+- ورود اتمیک و تکرارپذیر پیامک، تطبیق محافظه‌کارانهٔ حساب‌ها و تشخیص انتقال «این جیب به اون جیب» با شواهد کارت مقصد. رسید واریز دیرتر به همان انتقال متصل می‌شود.
+- پیاده‌سازی اتصال Google Drive برای پشتیبان رمزگذاری‌شده و سینک هنگام باز بودن برنامه با تشخیص تعارض. Google Sheets با تأیید کاربر خروجی خوانا و قابل ویرایش می‌سازد و بازیابی آن پیش از جایگزینی اعتبارسنجی می‌شود.
+- اتصال واقعی گوگل به کلاینت OAuth وب و اندروید، SHA-1 نسخهٔ نصب‌شده و فعال بودن APIها در پروژهٔ Google Cloud نیاز دارد. به دلیل در دسترس نبودن این پروژه، ورود و سینک واقعی با حساب گوگل در این نسخه آزمایش نشده‌اند.
+- مهاجرت دیتابیس نسخهٔ ۳ به ۴ با حفظ داده‌ها، تست‌های محاسبات و امنیت پشتیبان، بررسی چیدمان باریک و فلش‌های راست‌چین، و تحلیل و تست خودکار پیش از ساخت APK در GitHub Actions.
+
+### English
+- Refresh the interface with frosted glass cards, a soft green palette, bundled Vazirmatn fonts and clearer financial typography.
+- Add category selection, fiscal month start and PIN setup to onboarding, with persistent lockout and encrypted portable backups.
+- Add isolated financial profiles, flexible budget periods, positive rollover, historical daily allowances and budget threshold alerts.
+- Add opening balances, savings rate, live-source USD and 18k gold valuation with timestamps and stale/offline states, separate financial trends and Persian PDF reports.
+- Add installment, check, rent, bill, expected salary, credit-card and custom reminders, linked debt payments, recurring due dates, event budgets and savings goals.
+- Add ignored and split expenses, investment classification, recurring expense suggestions, monthly review and a home banner slot.
+- Make SMS import atomic and deduplicated, require stronger evidence for internal transfers and attach delayed incoming receipts to existing transfers.
+- Implement encrypted Drive snapshots and foreground synchronization with conflict detection, plus opt-in editable Sheets export and validated restore. Google authentication requires an externally configured OAuth project and could not be verified against a real account for this release.
+- Preserve existing records with database schema v4 and run analysis, regression tests and APK builds in GitHub Actions.
+
+---
 ## [0.3.4] - 2026-11-24
 
 ### فارسی (Persian)

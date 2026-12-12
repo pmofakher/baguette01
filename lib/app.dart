@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'core/security.dart';
 
 class BaguetteApp extends ConsumerWidget {
   const BaguetteApp({super.key});
@@ -14,8 +15,20 @@ class BaguetteApp extends ConsumerWidget {
       title: 'باگت',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      builder: (context, child) => DecoratedBox(
+        decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+              Color(0xFFE0EEE5),
+              Color(0xFFF7F5EF),
+              Color(0xFFDCEAE9)
+            ])),
+        child: LockGate(child: child ?? const SizedBox.shrink()),
+      ),
       locale: const Locale('fa', 'IR'),
-      supportedLocales: const [Locale('fa', 'IR')],
+      supportedLocales: const [Locale('fa', 'IR'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,

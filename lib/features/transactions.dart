@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
 import '../state/providers.dart';
+import '../data/plans.dart';
 
 class TransactionsPage extends ConsumerStatefulWidget {
   const TransactionsPage({super.key});
@@ -47,7 +48,8 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
     final txns = _necFilter == null
         ? allTxns
         : allTxns
-            .where((t) => t.kind == TxnKind.expense && t.necessity == _necFilter)
+            .where(
+                (t) => t.kind == TxnKind.expense && t.necessity == _necFilter)
             .toList();
     final unit = ref.watch(settingsProvider).unit;
     final uncategorized =
@@ -71,7 +73,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '$uncategorized تراکنش وارد شده از پیامک نیازمند تعیین دسته‌اند.',
+                  '$uncategorized تراکنش نیاز به انتخاب دسته دارن.',
                   style: const TextStyle(
                       fontSize: 12, fontWeight: FontWeight.w600),
                 ),
@@ -115,7 +117,8 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
 
     String? last;
     for (final t in txns) {
-      final label = dayLabel(t.occurredAt);
+      final label = dayLabel(t.occurredAt,
+          gregorian: ref.read(settingsProvider).gregorian);
       if (label != last) {
         if (last != null) {
           children.add(const Padding(
@@ -149,7 +152,7 @@ class _TransactionsPageState extends ConsumerState<TransactionsPage> {
                 Text(
                   'وارد کردن تراکنش از sms ها',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: BColors.primaryDark,
                   ),
@@ -291,7 +294,11 @@ class TxnDetailPage extends ConsumerWidget {
               ],
             ),
           ),
-        row('نوع:', t.kind == TxnKind.transfer ? 'انتقال (این جیب به اون جیب)' : t.kind.label),
+        row(
+            'نوع:',
+            t.kind == TxnKind.transfer
+                ? 'انتقال (این جیب به اون جیب)'
+                : t.kind.label),
         if (t.title.isNotEmpty) row('عنوان:', t.title),
         if (t.kind != TxnKind.transfer)
           InkWell(
@@ -307,7 +314,38 @@ class TxnDetailPage extends ConsumerWidget {
           row('نوع خرج:', t.isFixed ? 'ثابت ماهانه' : 'یونیک'),
         ],
         row('مبلغ:', '${money(t.amount, unit)} ${unitLabel(unit)}'),
-        row('تاریخ:', jDate(t.occurredAt)),
+        for (final part
+            in (ref.watch(txnSplitsProvider(t.id)).valueOrNull ?? {}).entries)
+          row(cats[part.key]?.name ?? 'دسته',
+              '${money(part.value, unit)} ${unitLabel(unit)}'),
+        row('تاریخ:',
+            displayDate(t.occurredAt, ref.watch(settingsProvider).gregorian)),
+        SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('در گزارش‌ها نادیده بگیر'),
+            subtitle: const Text('موجودی حساب همچنان تغییر می‌کنه'),
+            value: t.ignored,
+            onChanged: (v) async {
+              await ref.repo.upsertTxn(t.copyWith(ignored: v));
+              ref.bump();
+            }),
+        if (t.kind == TxnKind.expense) ...[
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('این خرج سرمایه‌گذاریه'),
+              value: t.investment,
+              onChanged: (v) async {
+                await ref.repo.upsertTxn(t.copyWith(investment: v));
+                ref.bump();
+              }),
+          OutlinedButton.icon(
+              onPressed: () => _splitExpense(context, ref, t),
+              icon: const Icon(Icons.call_split),
+              label: const Text('بین چند دسته تقسیم کن')),
+          const Text(
+              'تقسیم‌بندی در گزارش دسته‌ها اعمال می‌شه. تغییر مبلغ یا دستهٔ اصلی، تقسیم‌بندی رو پاک می‌کنه.',
+              style: TextStyle(fontSize: 12)),
+        ],
         row('ساعت:', hm(t.occurredAt)),
         row(t.kind == TxnKind.transfer ? 'از حساب:' : 'حساب:',
             accs[t.accountId] ?? '—'),
@@ -320,8 +358,7 @@ class TxnDetailPage extends ConsumerWidget {
               minimumSize: const Size.fromHeight(48),
               foregroundColor: BColors.primaryDark,
             ),
-            onPressed: () =>
-                _convertToTransfer(context, ref, t, accountsList),
+            onPressed: () => _convertToTransfer(context, ref, t, accountsList),
             icon: const Icon(Icons.swap_horiz),
             label: const Text('این جیب به اون جیب (انتقال بین حساب‌ها)'),
           ),
@@ -352,7 +389,8 @@ class TxnDetailPage extends ConsumerWidget {
 class TxnFormPage extends ConsumerStatefulWidget {
   final String? id;
   final String? kind;
-  const TxnFormPage({super.key, this.id, this.kind});
+  final String? templateId;
+  const TxnFormPage({super.key, this.id, this.kind, this.templateId});
   @override
   ConsumerState<TxnFormPage> createState() => _TxnFormPageState();
 }
@@ -369,6 +407,11 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
   String? _to;
   Necessity _nec = Necessity.essential;
   bool _fixed = false;
+  bool _ignored = false;
+  bool _approved = false;
+  bool _investment = false;
+  String? _eventId;
+  bool _saving = false;
   DateTime _dt = DateTime.now();
   List<Account> _accounts = [];
 
@@ -383,8 +426,8 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
     final unit = ref.read(settingsProvider).unit;
     _accounts = await repo.accounts();
     _id = widget.id ?? const Uuid().v4();
-    if (widget.id != null) {
-      final t = await repo.txn(widget.id!);
+    if (widget.id != null || widget.templateId != null) {
+      final t = await repo.txn(widget.id ?? widget.templateId!);
       if (t != null) {
         _kind = t.kind;
         _amount.text = groupDigits(toDisplay(t.amount, unit));
@@ -395,11 +438,17 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
         _to = t.toAccountId;
         _nec = t.necessity;
         _fixed = t.isFixed;
-        _dt = t.occurredAt;
+        _dt = widget.templateId != null ? DateTime.now() : t.occurredAt;
+        _ignored = t.ignored;
+        _approved = widget.templateId == null && t.approved;
+        _investment = t.investment;
+        _eventId = t.eventId;
       }
     } else {
       _kind = enumByName(TxnKind.values, widget.kind, TxnKind.expense);
     }
+    if (!_accounts.any((a) => a.id == _acc)) _acc = null;
+    if (!_accounts.any((a) => a.id == _to)) _to = null;
     _acc ??= _accounts.isNotEmpty ? _accounts.first.id : null;
     if (mounted) setState(() => _ready = true);
   }
@@ -416,6 +465,7 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   Future<void> _save() async {
+    if (_saving) return;
     final unit = ref.read(settingsProvider).unit;
     final amount = fromDisplay(parseAmount(_amount.text), unit);
     if (amount <= 0) return _msg('مبلغ را وارد کن');
@@ -426,21 +476,33 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
     if (_kind == TxnKind.transfer && (_to == null || _to == _acc)) {
       return _msg('حساب مقصد باید با مبدأ فرق داشته باشد');
     }
-    await ref.repo.upsertTxn(Txn(
-      id: _id,
-      kind: _kind,
-      title: _title.text.trim(),
-      amount: amount,
-      categoryId: _kind == TxnKind.transfer ? null : _cat,
-      accountId: _acc!,
-      toAccountId: _kind == TxnKind.transfer ? _to : null,
-      necessity: _kind == TxnKind.expense ? _nec : Necessity.essential,
-      isFixed: _kind == TxnKind.expense && _fixed,
-      note: _note.text.trim(),
-      occurredAt: _dt,
-    ));
-    ref.bump();
-    if (mounted) context.pop();
+    setState(() => _saving = true);
+    try {
+      await ref.repo.upsertTxn(Txn(
+        id: _id,
+        kind: _kind,
+        title: _title.text.trim(),
+        amount: amount,
+        categoryId: _kind == TxnKind.transfer ? null : _cat,
+        accountId: _acc!,
+        toAccountId: _kind == TxnKind.transfer ? _to : null,
+        necessity: _kind == TxnKind.expense ? _nec : Necessity.essential,
+        isFixed: _kind == TxnKind.expense && _fixed,
+        note: _note.text.trim(),
+        occurredAt: _dt,
+        ignored: _ignored,
+        approved: _approved,
+        investment: _kind == TxnKind.expense && _investment,
+        eventId: _eventId,
+      ));
+      ref.bump();
+      if (mounted) context.pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _saving = false);
+        _msg('ذخیره نشد. دوباره امتحان کن');
+      }
+    }
   }
 
   @override
@@ -466,7 +528,8 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.id == null ? 'تراکنش جدید' : 'ویرایش تراکنش')),
+      appBar: AppBar(
+          title: Text(widget.id == null ? 'تراکنش جدید' : 'ویرایش تراکنش')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         SegmentedButton<TxnKind>(
           showSelectedIcon: false,
@@ -487,12 +550,32 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
           textDirection: TextDirection.ltr,
           inputFormatters: [ThousandsFormatter()],
           style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-          decoration: InputDecoration(labelText: 'مبلغ', suffixText: unitLabel(unit)),
+          decoration:
+              InputDecoration(labelText: 'مبلغ', suffixText: unitLabel(unit)),
         ),
         const SizedBox(height: 14),
         TextField(
             controller: _title,
             decoration: const InputDecoration(labelText: 'عنوان (اختیاری)')),
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+            initialValue: _eventId,
+            decoration:
+                const InputDecoration(labelText: 'برای کدوم پروژه یا سفر؟'),
+            items: [
+              const DropdownMenuItem<String>(
+                  value: null, child: Text('بدون پروژه')),
+              if (_eventId != null &&
+                  !(ref.watch(plansProvider).valueOrNull ?? <FinancialPlan>[])
+                      .any((p) => p.id == _eventId && p.type == 'event'))
+                DropdownMenuItem(
+                    value: _eventId, child: const Text('پروژهٔ قبلی')),
+              for (final p
+                  in ref.watch(plansProvider).valueOrNull ?? <FinancialPlan>[])
+                if (p.type == 'event')
+                  DropdownMenuItem(value: p.id, child: Text(p.title))
+            ],
+            onChanged: (v) => _eventId = v),
         const SizedBox(height: 14),
         if (_kind != TxnKind.transfer) ...[
           const Text('دسته'),
@@ -521,7 +604,9 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
             showSelectedIcon: false,
             segments: [
               for (final n in Necessity.values)
-                ButtonSegment(value: n, label: Text(n.label, style: const TextStyle(fontSize: 12)))
+                ButtonSegment(
+                    value: n,
+                    label: Text(n.label, style: const TextStyle(fontSize: 12)))
             ],
             selected: {_nec},
             onSelectionChanged: (s) => setState(() => _nec = s.first),
@@ -532,18 +617,25 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
             value: _fixed,
             onChanged: (v) => setState(() => _fixed = v),
           ),
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('سرمایه‌گذاری'),
+              value: _investment,
+              onChanged: (v) => setState(() => _investment = v)),
         ],
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
             child: OutlinedButton.icon(
               icon: const Icon(Icons.event),
-              label: Text(jDate(_dt)),
+              label:
+                  Text(displayDate(_dt, ref.watch(settingsProvider).gregorian)),
               onPressed: () async {
-                final d = await showJalaliPicker(context, _dt);
+                final d = await showAppDatePicker(context, _dt,
+                    gregorian: ref.read(settingsProvider).gregorian);
                 if (d != null) {
-                  setState(() =>
-                      _dt = DateTime(d.year, d.month, d.day, _dt.hour, _dt.minute));
+                  setState(() => _dt =
+                      DateTime(d.year, d.month, d.day, _dt.hour, _dt.minute));
                 }
               },
             ),
@@ -570,8 +662,95 @@ class _TxnFormPageState extends ConsumerState<TxnFormPage> {
             maxLines: 2,
             decoration: const InputDecoration(labelText: 'توضیحات')),
         const SizedBox(height: 24),
-        FilledButton(onPressed: _save, child: const Text('ذخیره')),
+        FilledButton(
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'دارم ذخیره می‌کنم…' : 'ذخیره')),
       ]),
     );
+  }
+}
+
+Future<void> _splitExpense(BuildContext context, WidgetRef ref, Txn txn) async {
+  final categories = await ref.repo.categories(TxnKind.expense);
+  final current = await ref.repo.splits(txn.id);
+  final unit = ref.read(settingsProvider).unit;
+  final controllers = {
+    for (final c in categories)
+      c.id: TextEditingController(
+          text:
+              current[c.id] == null ? '' : '${toDisplay(current[c.id]!, unit)}')
+  };
+  String? error;
+  var busy = false;
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => StatefulBuilder(
+          builder: (context, set) => SizedBox(
+              height: MediaQuery.sizeOf(context).height * .85,
+              child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      24, 24, 24, MediaQuery.viewInsetsOf(context).bottom),
+                  child: Column(children: [
+                    Text('تقسیم ${money(txn.amount, unit)} ${unitLabel(unit)}',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 16),
+                    Expanded(
+                        child: ListView(children: [
+                      for (final c in categories)
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: TextField(
+                                controller: controllers[c.id],
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [ThousandsFormatter()],
+                                decoration: InputDecoration(labelText: c.name),
+                                onChanged: (_) => set(() {})))
+                    ])),
+                    Text(
+                        'باقی‌مونده ${money(txn.amount - controllers.values.fold<int>(0, (a, c) => a + fromDisplay(parseAmount(c.text), unit)), unit)} ${unitLabel(unit)}'),
+                    if (error != null)
+                      Text(error!,
+                          style: const TextStyle(color: BColors.expenseText)),
+                    FilledButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                set(() => busy = true);
+                                try {
+                                  final parts = {
+                                    for (final c in categories)
+                                      if (parseAmount(controllers[c.id]!.text) >
+                                          0)
+                                        c.id: fromDisplay(
+                                            parseAmount(
+                                                controllers[c.id]!.text),
+                                            unit)
+                                  };
+                                  await ref.repo.splitTxn(txn, parts);
+                                  ref.bump();
+                                  if (context.mounted) Navigator.pop(context);
+                                } catch (_) {
+                                  set(() {
+                                    busy = false;
+                                    error =
+                                        'حداقل دو دسته انتخاب کن. جمعش باید با مبلغ تراکنش یکی باشه';
+                                  });
+                                }
+                              },
+                        child: const Text('تقسیم کن')),
+                    TextButton(
+                        onPressed: () async {
+                          await ref.repo.db.delete('transaction_splits',
+                              where: 'txn_id=?', whereArgs: [txn.id]);
+                          ref.bump();
+                          if (context.mounted) Navigator.pop(context);
+                        },
+                        child: const Text('تقسیم‌بندی رو بردار')),
+                  ])))));
+  for (final controller in controllers.values) {
+    controller.dispose();
   }
 }

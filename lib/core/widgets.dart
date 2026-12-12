@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +41,8 @@ class BTopBar extends StatelessWidget {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'categories', child: Text('دسته‌ها')),
               PopupMenuItem(value: 'wealth', child: Text('دارایی و بدهی')),
+              PopupMenuItem(
+                  value: 'plans', child: Text('برنامه‌ها و پس‌انداز')),
               PopupMenuItem(value: 'settings', child: Text('تنظیمات')),
             ],
             child: Container(
@@ -66,18 +69,20 @@ class MonthPager extends ConsumerWidget {
     final n = ref.read(monthProvider.notifier);
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
       IconButton(
-          tooltip: 'ماه بعد',
-          onPressed: isCurrent ? null : () => n.state = addMonths(m, 1),
-          icon: const Icon(Icons.chevron_right)),
+          tooltip: 'ماه قبل',
+          onPressed: () => n.state = addMonths(m, -1),
+          icon: const Icon(Icons.chevron_right,
+              textDirection: TextDirection.ltr)),
       SizedBox(
           width: 140,
           child: Text(monthLabel(m),
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.w600))),
       IconButton(
-          tooltip: 'ماه قبل',
-          onPressed: () => n.state = addMonths(m, -1),
-          icon: const Icon(Icons.chevron_left)),
+          tooltip: 'ماه بعد',
+          onPressed: isCurrent ? null : () => n.state = addMonths(m, 1),
+          icon:
+              const Icon(Icons.chevron_left, textDirection: TextDirection.ltr)),
     ]);
   }
 }
@@ -96,17 +101,14 @@ class MoneyText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = money(rial, unit, sign: sign);
-    final i = s.indexOf(',');
     final c = color ?? BColors.primaryDark;
     final style = TextStyle(fontSize: size, color: c, fontWeight: weight);
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Text.rich(TextSpan(style: style, children: [
-        TextSpan(text: i < 0 ? s : s.substring(0, i)),
-        if (i >= 0)
-          TextSpan(
-              text: s.substring(i), style: style.copyWith(color: c.withAlpha(102))),
-      ])),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(s, style: style)),
     );
   }
 }
@@ -114,159 +116,109 @@ class MoneyText extends StatelessWidget {
 class TxnTile extends ConsumerWidget {
   final Txn t;
   const TxnTile(this.t, {super.key});
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unit = ref.watch(settingsProvider).unit;
     final cats = ref.watch(categoryMapProvider).valueOrNull ?? {};
-    final cat = cats[t.categoryId];
-    final isUncategorized = t.kind != TxnKind.transfer && cat == null;
-    final bg = switch (t.kind) {
-      TxnKind.income => BColors.incomeRow,
-      TxnKind.expense => BColors.expenseRow,
-      TxnKind.transfer => BColors.tertiary,
-    };
-    final accs = {
-      for (final a in ref.watch(accountsProvider).valueOrNull ?? <Account>[])
-        a.id: a.name
-    };
-    final fromName = accs[t.accountId] ?? 'مبدأ';
-    final toName = accs[t.toAccountId] ?? 'مقصد';
-    final head = t.kind == TxnKind.transfer
-        ? 'انتقال: $fromName ⬅️ $toName'
-        : isUncategorized
-            ? '${t.kind.label} - بدون دسته‌بندی'
-            : '${t.kind.label} - ${cat!.name}';
+    final accounts = ref.watch(accountsProvider).valueOrNull ?? <Account>[];
+    final names = {for (final a in accounts) a.id: a.name};
+    final parts = ref.watch(txnSplitsProvider(t.id)).valueOrNull ?? {};
+    final transfer = t.kind == TxnKind.transfer;
+    final color = t.kind == TxnKind.income
+        ? BColors.incomeText
+        : t.kind == TxnKind.expense
+            ? BColors.expenseText
+            : BColors.primary;
+    final title = t.title.isNotEmpty
+        ? t.title
+        : transfer
+            ? 'این جیب به اون جیب'
+            : cats[t.categoryId]?.name ?? 'بدون دسته';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => context.push('/txn/${t.id}'),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(children: [
-              Expanded(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Material(
+          color: Colors.white.withAlpha(160),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => context.push('/txn/${t.id}'),
+            child: Padding(
+                padding: const EdgeInsets.all(14),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        children: [
-                          Flexible(
-                            child: Text(head,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: isUncategorized
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                )),
-                          ),
-                          if (t.kind == TxnKind.transfer) ...[
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                                transfer
+                                    ? Icons.swap_horiz
+                                    : t.kind == TxnKind.income
+                                        ? Icons.south_west
+                                        : Icons.north_east,
+                                color: color,
+                                size: 20),
                             const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: BColors.annotation.withAlpha(60),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Text('این جیب به اون جیب',
-                                  style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                      color: BColors.primaryDark)),
-                            ),
-                          ],
-                          if (isUncategorized) ...[
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () =>
-                                  showQuickCategoryPicker(context, ref, t),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: BColors.annotation.withAlpha(70),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                      color: BColors.annotation, width: 0.8),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.label_outline,
-                                        size: 12, color: BColors.primaryDark),
-                                    SizedBox(width: 4),
-                                    Text('تعیین دسته',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (t.kind == TxnKind.expense || t.title.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (t.kind == TxnKind.expense)
-                                InkWell(
-                                  onTap: () =>
-                                      showQuickNecessityPicker(context, ref, t),
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: necessityColor(t.necessity)
-                                          .withAlpha(32),
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: necessityColor(t.necessity)
-                                            .withAlpha(110),
-                                        width: 0.7,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      t.necessity.label,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: necessityColor(t.necessity),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (t.title.isNotEmpty)
-                                Text(t.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                            Expanded(
+                                child: Text(title,
                                     style: const TextStyle(
-                                        fontSize: 11, color: BColors.primary)),
-                            ],
-                          ),
-                        ),
-                    ]),
-              ),
-              MoneyText(t.amount, unit,
-                  size: 14,
-                  sign: t.kind != TxnKind.transfer,
-                  weight: FontWeight.w600),
-            ]),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600))),
+                            const SizedBox(width: 8),
+                            Flexible(
+                                child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                  MoneyText(
+                                      t.kind == TxnKind.expense
+                                          ? -t.amount
+                                          : t.amount,
+                                      unit,
+                                      size: 18,
+                                      color: color,
+                                      weight: FontWeight.w700,
+                                      sign: !transfer),
+                                  Text(unitLabel(unit),
+                                      style: const TextStyle(fontSize: 12)),
+                                ])),
+                          ]),
+                      const SizedBox(height: 8),
+                      Text(
+                          transfer
+                              ? '${names[t.accountId] ?? 'مبدأ'} ← ${names[t.toAccountId] ?? 'مقصد'}'
+                              : '${names[t.accountId] ?? 'حساب'} · ${hm(t.occurredAt)}',
+                          style: const TextStyle(
+                              fontSize: 12, color: BColors.secondary)),
+                      if (!transfer)
+                        Wrap(spacing: 4, children: [
+                          TextButton(
+                              onPressed: () =>
+                                  showQuickCategoryPicker(context, ref, t),
+                              child: Text(
+                                  parts.isNotEmpty
+                                      ? 'بین ${parts.length} دسته تقسیم شده'
+                                      : cats[t.categoryId]?.name ??
+                                          'دسته‌اش رو انتخاب کن',
+                                  style: const TextStyle(fontSize: 12))),
+                          if (t.kind == TxnKind.expense)
+                            TextButton(
+                                onPressed: () =>
+                                    showQuickNecessityPicker(context, ref, t),
+                                child: Text(t.necessity.label,
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: necessityColor(t.necessity)))),
+                        ]),
+                      if (t.ignored)
+                        const Text('در گزارش‌ها نادیده گرفته شده',
+                            style: TextStyle(
+                                fontSize: 12, color: BColors.secondary)),
+                      if (t.investment)
+                        const Text('سرمایه‌گذاری',
+                            style: TextStyle(fontSize: 12)),
+                    ])),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
 
@@ -500,11 +452,37 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: padding,
-        decoration:
-            BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
-        child: child,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+                color: BColors.primaryDark.withAlpha(12),
+                blurRadius: 28,
+                offset: const Offset(0, 10))
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              width: double.infinity,
+              padding: padding,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [
+                      Colors.white.withAlpha(215),
+                      color.withAlpha(130)
+                    ]),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withAlpha(230)),
+              ),
+              child: child,
+            ),
+          ),
+        ),
       );
 }
 
@@ -530,7 +508,8 @@ class EmptyState extends StatelessWidget {
 /// دیالوگ ساده برای گرفتن مبلغ (به واحد نمایشی کاربر). null = انصراف
 Future<int?> showAmountPrompt(BuildContext context,
     {required String title, required Unit unit, int initial = 0}) {
-  final c = TextEditingController(text: initial > 0 ? groupDigits(initial) : '');
+  final c =
+      TextEditingController(text: initial > 0 ? groupDigits(initial) : '');
   return showDialog<int>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -544,7 +523,8 @@ Future<int?> showAmountPrompt(BuildContext context,
         decoration: InputDecoration(suffixText: unitLabel(unit)),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(90, 44)),
           onPressed: () => Navigator.pop(ctx, parseAmount(c.text)),
@@ -604,7 +584,8 @@ Future<DateTime?> showJalaliPicker(BuildContext context, DateTime initial) {
         child: Column(children: [
           Expanded(
             child: Row(children: [
-              wheel(yc, [for (final v in years) '$v'], (i) => set(() => y = years[i])),
+              wheel(yc, [for (final v in years) '$v'],
+                  (i) => set(() => y = years[i])),
               wheel(mc, monthNames, (i) => set(() => m = i + 1)),
               wheel(dc, [for (var i = 1; i <= maxD; i++) '$i'],
                   (i) => set(() => d = i + 1)),
@@ -613,8 +594,7 @@ Future<DateTime?> showJalaliPicker(BuildContext context, DateTime initial) {
           Padding(
             padding: const EdgeInsets.all(16),
             child: FilledButton(
-              onPressed: () =>
-                  Navigator.pop(ctx, Jalali(y, m, d).toDateTime()),
+              onPressed: () => Navigator.pop(ctx, Jalali(y, m, d).toDateTime()),
               child: const Text('تأیید'),
             ),
           ),
@@ -623,3 +603,14 @@ Future<DateTime?> showJalaliPicker(BuildContext context, DateTime initial) {
     }),
   );
 }
+
+Future<DateTime?> showAppDatePicker(BuildContext context, DateTime initial,
+        {required bool gregorian}) =>
+    gregorian
+        ? showDatePicker(
+            context: context,
+            initialDate: initial,
+            firstDate: DateTime(1950),
+            lastDate: DateTime(2100),
+            locale: const Locale('en'))
+        : showJalaliPicker(context, initial);

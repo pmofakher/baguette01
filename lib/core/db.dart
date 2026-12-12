@@ -4,28 +4,33 @@ import 'package:uuid/uuid.dart';
 
 const _uuid = Uuid();
 
-Future<Database> openBaguetteDb(String password) async {
+Future<Database> openBaguetteDb(String password,
+    {String profile = 'default'}) async {
   final dir = await getDatabasesPath();
   return openDatabase(
-    p.join(dir, 'baguette.db'),
+    p.join(dir, profile == 'default' ? 'baguette.db' : 'baguette_$profile.db'),
     password: password,
-    version: 3,
-    onCreate: _onCreate,
-    onUpgrade: _onUpgrade,
+    version: 4,
+    onCreate: createBaguetteSchema,
+    onUpgrade: upgradeBaguetteSchema,
   );
 }
 
-Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+Future<void> upgradeBaguetteSchema(
+    Database db, int oldVersion, int newVersion) async {
+  if (oldVersion < 4) await _extend(db);
   if (oldVersion < 2) {
     await db.execute('''CREATE TABLE IF NOT EXISTS imported_sms(
       sms_id TEXT PRIMARY KEY,
       txn_id TEXT NOT NULL,
       imported_at INTEGER NOT NULL)''');
     try {
-      await db.execute("ALTER TABLE accounts ADD COLUMN bank TEXT NOT NULL DEFAULT ''");
+      await db.execute(
+          "ALTER TABLE accounts ADD COLUMN bank TEXT NOT NULL DEFAULT ''");
     } catch (_) {}
     try {
-      await db.execute("ALTER TABLE accounts ADD COLUMN card_suffix TEXT NOT NULL DEFAULT ''");
+      await db.execute(
+          "ALTER TABLE accounts ADD COLUMN card_suffix TEXT NOT NULL DEFAULT ''");
     } catch (_) {}
   }
   if (oldVersion < 3) {
@@ -105,7 +110,7 @@ void _seedCategories(Batch b, int now) {
   }
 }
 
-Future<void> _onCreate(Database db, int v) async {
+Future<void> createBaguetteSchema(Database db, int v) async {
   // ستون‌های id (uuid) و updated_at/deleted از الان برای sync آینده (change-log) آماده‌اند.
   await db.execute('''CREATE TABLE accounts(
     id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
@@ -123,8 +128,7 @@ Future<void> _onCreate(Database db, int v) async {
     to_account_id TEXT, necessity TEXT NOT NULL, is_fixed INTEGER NOT NULL DEFAULT 0,
     note TEXT NOT NULL DEFAULT '', occurred_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)''');
-  await db.execute(
-      'CREATE INDEX idx_txn_time ON transactions(occurred_at)');
+  await db.execute('CREATE INDEX idx_txn_time ON transactions(occurred_at)');
   await db.execute('''CREATE TABLE assets(
     id TEXT PRIMARY KEY, name TEXT NOT NULL, grp TEXT NOT NULL,
     amount INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '',
@@ -149,10 +153,41 @@ Future<void> _onCreate(Database db, int v) async {
     ['پول نقد', 'cash'],
   ]) {
     b.insert('accounts', {
-      'id': _uuid.v4(), 'name': a[0], 'kind': a[1],
-      'initial_balance': 0, 'updated_at': now, 'deleted': 0,
+      'id': _uuid.v4(),
+      'name': a[0],
+      'kind': a[1],
+      'initial_balance': 0,
+      'updated_at': now,
+      'deleted': 0,
     });
   }
   _seedCategories(b, now);
   await b.commit(noResult: true);
+  await _extend(db);
+}
+
+Future<void> _extend(Database db) async {
+  await db.execute(
+      'ALTER TABLE categories ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1');
+  for (final field in ['ignored', 'approved', 'investment']) {
+    await db.execute(
+        'ALTER TABLE transactions ADD COLUMN $field INTEGER NOT NULL DEFAULT 0');
+  }
+  await db.execute('ALTER TABLE transactions ADD COLUMN event_id TEXT');
+  await db.execute(
+      "ALTER TABLE assets ADD COLUMN instrument TEXT NOT NULL DEFAULT ''");
+  await db.execute(
+      'ALTER TABLE assets ADD COLUMN quantity REAL NOT NULL DEFAULT 0');
+  await db.execute('''CREATE TABLE plans(
+    id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL,
+    amount INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
+    due_at INTEGER, due_day INTEGER NOT NULL DEFAULT 0, cadence TEXT NOT NULL DEFAULT 'once',
+    category_id TEXT, account_id TEXT, debt_id TEXT, paid INTEGER NOT NULL DEFAULT 0, paid_at INTEGER, reminder INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)''');
+  await db.execute('''CREATE TABLE budget_rules(
+    category_id TEXT PRIMARY KEY, cadence TEXT NOT NULL DEFAULT 'monthly',
+    rollover INTEGER NOT NULL DEFAULT 0, starts_at INTEGER NOT NULL)''');
+  await db.execute('''CREATE TABLE transaction_splits(
+    txn_id TEXT NOT NULL, category_id TEXT NOT NULL, amount INTEGER NOT NULL,
+    PRIMARY KEY(txn_id,category_id))''');
 }

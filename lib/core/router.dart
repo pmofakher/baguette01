@@ -10,13 +10,17 @@ import '../features/shell.dart';
 import '../features/splash.dart';
 import '../features/transactions.dart';
 import '../features/wealth.dart';
+import '../features/onboarding.dart';
+import '../features/plans.dart';
+import '../features/recap.dart';
+import '../features/cloud.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     routes: [
       GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
-      GoRoute(path: '/welcome', builder: (_, __) => const WelcomePage()),
+      GoRoute(path: '/welcome', builder: (_, __) => const OnboardingPage()),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => AppShell(shell: shell),
         branches: [
@@ -38,7 +42,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/txn/new',
-        builder: (_, s) => TxnFormPage(kind: s.uri.queryParameters['kind']),
+        builder: (_, s) => TxnFormPage(
+            kind: s.uri.queryParameters['kind'],
+            templateId: s.uri.queryParameters['template']),
       ),
       GoRoute(
         path: '/txn/edit/:id',
@@ -51,6 +57,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/categories', builder: (_, __) => const CategoriesPage()),
       GoRoute(path: '/wealth', builder: (_, __) => const WealthPage()),
       GoRoute(path: '/settings', builder: (_, __) => const SettingsPage()),
+      GoRoute(path: '/plans', builder: (_, __) => const PlansPage()),
+      GoRoute(path: '/recap', builder: (_, __) => const RecapPage()),
+      GoRoute(path: '/cloud', builder: (_, __) => const CloudPage()),
     ],
   );
 });

@@ -1,264 +1,279 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import 'package:go_router/go_router.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
-import '../data/repo.dart';
+import '../services/report_export.dart';
 import '../state/providers.dart';
-
-const _palette = [
-  Color(0xFF40506A), Color(0xFFF6CA56), Color(0xFF7FB69E), Color(0xFFE07A5F),
-  Color(0xFF9BA5B7), Color(0xFF81B1D5), Color(0xFFB08BBB), Color(0xFFC9A66B),
-];
+import 'market_panel.dart';
 
 class ReportsPage extends ConsumerStatefulWidget {
   const ReportsPage({super.key});
-
   @override
   ConsumerState<ReportsPage> createState() => _ReportsPageState();
 }
 
 class _ReportsPageState extends ConsumerState<ReportsPage> {
-  Necessity? _necFilter;
-
+  Necessity? _filter;
+  bool _exporting = false;
   @override
   Widget build(BuildContext context) {
     final unit = ref.watch(settingsProvider).unit;
-    final totals = ref.watch(totalsProvider).valueOrNull ?? const Totals(0, 0);
-    final prev = ref.watch(prevTotalsProvider).valueOrNull ?? const Totals(0, 0);
-    final spend =
-        ref.watch(filteredCategorySpendProvider(_necFilter)).valueOrNull ?? {};
-    final cats = ref.watch(categoryMapProvider).valueOrNull ?? {};
-    final series = ref.watch(seriesProvider).valueOrNull ?? [];
-    final nec = ref.watch(necessitySpendProvider).valueOrNull ?? {};
-    final leaks = ref.watch(leaksProvider).valueOrNull ?? [];
-
-    final entries = spend.entries.where((e) => e.value > 0).toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final totalExp = totals.expense;
-    final filteredExp = entries.fold<int>(0, (a, e) => a + e.value);
-    final optional =
-        (nec[Necessity.optional] ?? 0) + (nec[Necessity.fun] ?? 0);
-
-    Widget line(String k, int v, {Color? color}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(children: [
-            Expanded(child: Text(k)),
-            MoneyText(v, unit, size: 15, color: color, sign: false),
-          ]),
-        );
-
-    String change() {
-      if (prev.expense == 0) return 'ماه قبل داده‌ای نیست';
-      final p = ((totals.expense / prev.expense - 1) * 100).round();
-      return p >= 0 ? 'خرج $p٪ بیشتر از ماه قبل' : 'خرج ${-p}٪ کمتر از ماه قبل';
-    }
-
+    final totals = ref.watch(totalsProvider).valueOrNull;
+    final previous = ref.watch(prevTotalsProvider).valueOrNull;
+    final series = ref.watch(seriesProvider);
+    final spending = ref.watch(filteredCategorySpendProvider(_filter));
+    final categories = ref.watch(categoryMapProvider).valueOrNull ?? {};
+    final necessity = ref.watch(necessitySpendProvider).valueOrNull ?? {};
+    final txns = ref.watch(periodTxnsProvider).valueOrNull ?? [];
+    final optional = txns
+        .where((t) =>
+            t.kind == TxnKind.expense &&
+            !t.ignored &&
+            !t.investment &&
+            t.necessity != Necessity.essential)
+        .toList()
+      ..sort((a, b) => b.amount.compareTo(a.amount));
+    final months = ref.watch(seriesLengthProvider);
     return Column(children: [
-      const BTopBar(title: 'گزارش'),
+      BTopBar(
+          title: 'پولت کجا رفته؟',
+          action: IconButton(
+              tooltip: 'خروجی PDF',
+              onPressed: _exporting ? null : _export,
+              icon: const Icon(Icons.picture_as_pdf_outlined))),
       const MonthPager(),
       Expanded(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          children: [
-            SectionCard(
-              child: Column(children: [
-                line('مجموع درآمد', totals.income, color: BColors.incomeText),
-                line('مجموع مخارج', totals.expense, color: BColors.expenseText),
-                const Divider(),
-                line('تراز ماه', totals.balance),
-                Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(change(),
-                        style: const TextStyle(fontSize: 12, color: BColors.primary))),
-              ]),
-            ),
-            const SizedBox(height: 16),
-            SectionCard(
-              color: BColors.recentBg,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('دسته‌بندی خرج بر اساس اهمیت',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
-                  if (totalExp == 0)
-                    const Text('خرجی برای تحلیل ثبت نشده است.',
-                        style: TextStyle(fontSize: 13))
-                  else ...[
-                    for (final n in Necessity.values) ...[
-                      Builder(builder: (_) {
-                        final val = nec[n] ?? 0;
-                        final ratio = totalExp > 0 ? val / totalExp : 0.0;
-                        final c = necessityColor(n);
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${n.label} (${(ratio * 100).round()}٪)',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: c,
-                                      ),
-                                    ),
-                                  ),
-                                  MoneyText(val, unit, size: 13, color: c),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(5),
-                                child: LinearProgressIndicator(
-                                  value: ratio.clamp(0.0, 1.0),
-                                  minHeight: 7,
-                                  color: c,
-                                  backgroundColor: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
-                    const SizedBox(height: 6),
-                    Text(
-                      '${(optional / totalExp * 100).round()}٪ خرجت این ماه «انتخابی» یا «لذت از زندگی» بوده (${money(optional, unit)} ${unitLabel(unit)}).',
-                      style: const TextStyle(fontSize: 12, color: BColors.primary),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text('سهم دسته‌ها از خرج', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            NecessityFilterBar(
-              selected: _necFilter,
-              onChanged: (v) => setState(() => _necFilter = v),
-            ),
-            const SizedBox(height: 12),
-            if (entries.isEmpty)
-              EmptyState(_necFilter == null
-                  ? 'خرجی برای نمایش نیست'
-                  : 'خرجی با برچسب «${_necFilter!.label}» ثبت نشده')
-            else ...[
-              SizedBox(
-                height: 190,
-                child: PieChart(PieChartData(
-                  centerSpaceRadius: 46,
-                  sectionsSpace: 2,
-                  sections: [
-                    for (var i = 0; i < entries.length; i++)
-                      PieChartSectionData(
-                        value: entries[i].value.toDouble(),
-                        color: _palette[i % _palette.length],
-                        title: '',
-                        radius: 44,
-                      ),
-                  ],
-                )),
-              ),
-              const SizedBox(height: 12),
-              for (var i = 0; i < entries.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(children: [
-                    Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                            color: _palette[i % _palette.length],
-                            shape: BoxShape.circle)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: Text(
-                            '${cats[entries[i].key]?.emoji ?? ''} ${cats[entries[i].key]?.name ?? 'بدون دسته‌بندی'}')),
-                    Text(
-                        '${filteredExp > 0 ? (entries[i].value / filteredExp * 100).round() : 0}٪  ',
-                        style: const TextStyle(fontSize: 12)),
-                    MoneyText(entries[i].value, unit, size: 13),
-                  ]),
-                ),
+          child: ListView(padding: const EdgeInsets.all(24), children: [
+        SectionCard(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('تراز ماه', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          if (totals != null) ...[
+            MoneyText(totals.balance, unit,
+                size: 32, weight: FontWeight.w800, sign: true),
+            Text('${unitLabel(unit)} بعد از دخل و خرج'),
+            const Divider(height: 28),
+            Text(
+                'درآمد ${money(totals.income, unit)} · خرج ${money(totals.expense, unit)}'),
+            if (previous != null && previous.expense > 0)
+              Text(
+                  '${((totals.expense / previous.expense - 1) * 100).abs().round()}٪ ${totals.expense >= previous.expense ? 'بیشتر' : 'کمتر'} از ماه قبل خرج کردی'),
+          ] else
+            const LinearProgressIndicator(),
+          Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                  icon: const Icon(Icons.fact_check_outlined),
+                  onPressed: () => context.push('/recap'),
+                  label: const Text('خرج‌های این ماه رو مرور کن'))),
+        ])),
+        const SizedBox(height: 24),
+        SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 3, label: Text('۳ ماه')),
+              ButtonSegment(value: 6, label: Text('۶ ماه')),
+              ButtonSegment(value: 12, label: Text('یک سال'))
             ],
-            const SizedBox(height: 20),
-            const Text('روند ۶ ماه اخیر', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            const Row(children: [
-              Icon(Icons.circle, size: 10, color: BColors.incomeText),
-              SizedBox(width: 4),
-              Text('درآمد', style: TextStyle(fontSize: 12)),
-              SizedBox(width: 12),
-              Icon(Icons.circle, size: 10, color: BColors.expenseText),
-              SizedBox(width: 4),
-              Text('خرج', style: TextStyle(fontSize: 12)),
-            ]),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 190,
-              child: series.isEmpty
-                  ? const SizedBox()
-                  : BarChart(BarChartData(
-                      gridData: const FlGridData(show: false),
-                      borderData: FlBorderData(show: false),
-                      barTouchData: BarTouchData(enabled: false),
-                      titlesData: FlTitlesData(
-                        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                        bottomTitles: AxisTitles(
-                          sideTitles: SideTitles(
-                            showTitles: true,
-                            getTitlesWidget: (v, meta) => Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(series[v.toInt()].label,
-                                  style: const TextStyle(fontSize: 10)),
-                            ),
-                          ),
-                        ),
-                      ),
-                      barGroups: [
-                        for (var i = 0; i < series.length; i++)
-                          BarChartGroupData(x: i, barsSpace: 3, barRods: [
-                            BarChartRodData(
-                                toY: toDisplay(series[i].totals.income, unit).toDouble(),
-                                color: BColors.incomeText,
-                                width: 9),
-                            BarChartRodData(
-                                toY: toDisplay(series[i].totals.expense, unit).toDouble(),
-                                color: BColors.expenseText,
-                                width: 9),
-                          ]),
-                      ],
-                    )),
-            ),
-            const SizedBox(height: 20),
-            SectionCard(
-              color: BColors.expenseCard.withAlpha(110),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('🐞 نشتی‌های مالی', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                if (leaks.isEmpty) const Text('موردی پیدا نشد.'),
-                for (final l in leaks)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(l.overBudget
-                        ? '${l.cat.emoji} ${l.cat.name}: ${l.percent}٪ بالاتر از بودجه'
-                        : '${l.cat.emoji} ${l.cat.name}: ${l.percent}٪ بالاتر از میانگین ۳ ماه قبل (${money(l.excess, unit)} ${unitLabel(unit)} اضافه)'),
-                  ),
-              ]),
-            ),
-          ],
-        ),
-      ),
+            selected: {
+              months
+            },
+            onSelectionChanged: (v) =>
+                ref.read(seriesLengthProvider.notifier).state = v.first),
+        const SizedBox(height: 20),
+        series.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (_, __) => TextButton(
+                onPressed: () => ref.invalidate(seriesProvider),
+                child: const Text('روند دریافت نشد، دوباره بگیر')),
+            data: (points) => Column(children: [
+                  _TrendChart('روند خرج', points, (p) => p.totals.expense,
+                      BColors.expenseText, unit),
+                  const SizedBox(height: 16),
+                  _TrendChart('روند درآمد', points, (p) => p.totals.income,
+                      BColors.incomeText, unit),
+                  const SizedBox(height: 16),
+                  _TrendChart('پول گذاشته‌شده در سرمایه‌گذاری', points,
+                      (p) => p.investment, BColors.primary, unit),
+                ])),
+        const SizedBox(height: 24),
+        SectionCard(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('اهمیت خرج‌ها', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 16),
+          for (final n in Necessity.values)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Column(children: [
+                  Row(children: [
+                    Expanded(child: Text(n.label)),
+                    MoneyText(necessity[n] ?? 0, unit, size: 16)
+                  ]),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                      value: totals != null && totals.expense > 0
+                          ? ((necessity[n] ?? 0) / totals.expense).clamp(0, 1)
+                          : 0,
+                      color: necessityColor(n),
+                      minHeight: 5),
+                ])),
+        ])),
+        const SizedBox(height: 24),
+        Text('سهم هر دسته', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        NecessityFilterBar(
+            selected: _filter, onChanged: (v) => setState(() => _filter = v)),
+        const SizedBox(height: 16),
+        spending.when(
+            loading: () => const LinearProgressIndicator(),
+            error: (_, __) => const Text('اطلاعات دسته‌ها دریافت نشد'),
+            data: (spend) {
+              final entries = spend.entries.where((e) => e.value > 0).toList()
+                ..sort((a, b) => b.value.compareTo(a.value));
+              final sum = entries.fold<int>(0, (a, e) => a + e.value);
+              const palette = [
+                BColors.primary,
+                Color(0xFFD8AE63),
+                Color(0xFF92B2A0),
+                Color(0xFFC87966),
+                Color(0xFF768AA3)
+              ];
+              if (entries.isEmpty) {
+                return const EmptyState('برای این فیلتر خرجی ثبت نشده');
+              }
+              return SectionCard(
+                  child: Column(children: [
+                SizedBox(
+                    height: 200,
+                    child: PieChart(PieChartData(
+                        centerSpaceRadius: 58,
+                        sectionsSpace: 3,
+                        sections: [
+                          for (var i = 0; i < entries.length; i++)
+                            PieChartSectionData(
+                                value: entries[i].value.toDouble(),
+                                color: palette[i % palette.length],
+                                showTitle: false,
+                                radius: 32)
+                        ]))),
+                for (var i = 0; i < entries.length; i++)
+                  ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                              color: palette[i % palette.length],
+                              shape: BoxShape.circle)),
+                      title:
+                          Text(categories[entries[i].key]?.name ?? 'بدون دسته'),
+                      subtitle:
+                          Text('${(entries[i].value / sum * 100).round()}٪'),
+                      trailing: MoneyText(entries[i].value, unit, size: 16)),
+              ]));
+            }),
+        const SizedBox(height: 24),
+        SectionCard(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('بزرگ‌ترین خرج‌های انتخابی و لذت',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          if (optional.isEmpty) const Text('خرجی توی این دسته‌ها ثبت نکردی'),
+          for (final t in optional.take(5))
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(t.title.isEmpty
+                    ? categories[t.categoryId]?.name ?? 'خرج'
+                    : t.title),
+                subtitle: Text(t.necessity.label),
+                trailing: MoneyText(t.amount, unit),
+                onTap: () => context.push('/txn/${t.id}')),
+        ])),
+        const SizedBox(height: 24),
+        MarketPanel(income: totals?.income, expense: totals?.expense),
+      ]))
     ]);
   }
+
+  Future<void> _export() async {
+    setState(() => _exporting = true);
+    try {
+      final period = ref.read(periodProvider);
+      await exportReport(ref.repo, period.start, period.end,
+          ref.read(settingsProvider).unit, monthLabel(ref.read(monthProvider)),
+          gregorian: ref.read(settingsProvider).gregorian);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('خروجی ساخته نشد. دوباره امتحان کن')));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+}
+
+class _TrendChart extends StatelessWidget {
+  final String title;
+  final List<SeriesPoint> points;
+  final int Function(SeriesPoint) value;
+  final Color color;
+  final Unit unit;
+  const _TrendChart(this.title, this.points, this.value, this.color, this.unit);
+  @override
+  Widget build(BuildContext context) => SectionCard(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        Text('مبالغ به ${unitLabel(unit)}',
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 20),
+        SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+                width: points.length * 62.0,
+                height: 190,
+                child: BarChart(BarChartData(
+                  minY: 0,
+                  borderData: FlBorderData(show: false),
+                  gridData: const FlGridData(show: false),
+                  titlesData: FlTitlesData(
+                      leftTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 32,
+                              getTitlesWidget: (v, meta) {
+                                final index = v.toInt();
+                                if (index < 0 || index >= points.length) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(points[index].label,
+                                        style: const TextStyle(fontSize: 11)));
+                              }))),
+                  barGroups: [
+                    for (var i = 0; i < points.length; i++)
+                      BarChartGroupData(x: i, barRods: [
+                        BarChartRodData(
+                            toY: toDisplay(value(points[i]), unit).toDouble(),
+                            width: 20,
+                            color: color,
+                            borderRadius: BorderRadius.circular(6))
+                      ])
+                  ],
+                )))),
+      ]));
 }

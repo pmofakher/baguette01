@@ -1,152 +1,155 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../core/format.dart';
-import '../core/theme.dart';
 import '../core/widgets.dart';
-import '../data/models.dart';
+import '../core/theme.dart';
+import '../data/budgets.dart';
 import '../state/providers.dart';
 
 class BudgetPage extends ConsumerWidget {
   const BudgetPage({super.key});
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final budgets = ref.watch(budgetsProvider);
     final unit = ref.watch(settingsProvider).unit;
-    final cats = ref.watch(categoriesProvider(TxnKind.expense)).valueOrNull ?? [];
-    final spend = ref.watch(categorySpendProvider).valueOrNull ?? {};
-    final period = ref.watch(periodProvider);
-    final isCurrent = ref.watch(isCurrentPeriodProvider);
-
-    final totalBudget = cats.fold<int>(0, (a, c) => a + c.budget);
-    final totalSpent = spend.values.fold<int>(0, (a, b) => a + b);
-
-    // تخمین خرج پایان ماه بر اساس روند فعلی
-    int? projected;
-    if (isCurrent) {
-      final total = period.end.difference(period.start).inHours / 24;
-      final elapsed =
-          (DateTime.now().difference(period.start).inHours / 24).clamp(1, total);
-      projected = (totalSpent / elapsed * total).round();
-    }
-
-    Future<void> setBudget(Category c) async {
-      final v = await showAmountPrompt(context,
-          title: 'بودجه ماهانه «${c.name}»',
-          unit: unit,
-          initial: toDisplay(c.budget, unit));
-      if (v == null) return;
-      await ref.repo.upsertCategory(c.copyWith(budget: fromDisplay(v, unit)));
-      ref.bump();
-    }
-
-    final sorted = [...cats]
-      ..sort((a, b) => (spend[b.id] ?? 0).compareTo(spend[a.id] ?? 0));
-
     return Column(children: [
-      const BTopBar(title: 'بودجه'),
+      const BTopBar(title: 'برای پولت برنامه بچین'),
       const MonthPager(),
       Expanded(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-          children: [
-            SectionCard(
-              color: BColors.recentBg,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Expanded(child: Text('کل بودجه خرج')),
-                  MoneyText(totalBudget, unit),
-                ]),
-                const SizedBox(height: 6),
-                Row(children: [
-                  const Expanded(child: Text('خرج‌شده تا الان')),
-                  MoneyText(totalSpent, unit),
-                ]),
-                if (projected != null) ...[
-                  const Divider(height: 20),
-                  Row(children: [
-                    const Expanded(child: Text('تخمین خرج تا آخر ماه')),
-                    MoneyText(projected, unit,
-                        weight: FontWeight.w700,
-                        color: totalBudget > 0 && projected > totalBudget
-                            ? BColors.expenseText
-                            : null),
-                  ]),
-                ],
-              ]),
-            ),
-            const SizedBox(height: 16),
-            const Text('روی هر دسته بزن تا بودجه‌اش را تعیین کنی',
-                style: TextStyle(fontSize: 12, color: BColors.primary)),
-            const SizedBox(height: 8),
-            for (final c in sorted)
-              _BudgetRow(
-                  cat: c,
-                  spent: spend[c.id] ?? 0,
-                  unit: unit,
-                  onTap: () => setBudget(c)),
-          ],
-        ),
-      ),
+          child: budgets.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, __) => Center(
+            child: TextButton(
+                onPressed: () => ref.invalidate(budgetsProvider),
+                child: const Text('دوباره امتحان کن'))),
+        data: (items) => ListView.separated(
+            padding: const EdgeInsets.all(24),
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 14),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () => _edit(context, ref, item),
+                  child: SectionCard(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Row(children: [
+                          Expanded(
+                              child: Text(
+                                  '${item.category.emoji} ${item.category.name}',
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium)),
+                          Text(budgetCadences[item.cadence] ?? 'ماهانه')
+                        ]),
+                        const SizedBox(height: 18),
+                        if (item.limit > 0) ...[
+                          MoneyText(item.remaining, unit,
+                              size: 24,
+                              weight: FontWeight.w800,
+                              color: item.remaining < 0
+                                  ? BColors.expenseText
+                                  : null),
+                          Text(
+                              '${unitLabel(unit)} ${item.remaining < 0 ? 'بیشتر خرج کردی' : 'مونده'}'),
+                          const SizedBox(height: 12),
+                          LinearProgressIndicator(
+                              value: item.ratio.clamp(0, 1),
+                              minHeight: 6,
+                              color: item.ratio >= .8
+                                  ? BColors.expenseText
+                                  : BColors.primary,
+                              borderRadius: BorderRadius.circular(6)),
+                          if (item.ratio >= .8)
+                            Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: Text(
+                                    item.ratio >= 1
+                                        ? 'بودجه تموم شد'
+                                        : 'داری به آخر بودجه می‌رسی',
+                                    style: const TextStyle(
+                                        color: BColors.expenseText))),
+                        ] else
+                          const Text('برای این دسته بودجه بذار'),
+                        const SizedBox(height: 12),
+                        Text(
+                            'خرج این دوره ${money(item.spent, unit)} ${unitLabel(unit)}'),
+                        if (item.carried > 0)
+                          Text(
+                              'از قبل مونده ${money(item.carried, unit)} ${unitLabel(unit)}'),
+                        Text(
+                            'پیشنهاد روزانه ${money(item.dailySuggestion, unit)} ${unitLabel(unit)}',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                      ])));
+            }),
+      ))
     ]);
   }
-}
 
-class _BudgetRow extends StatelessWidget {
-  final Category cat;
-  final int spent;
-  final Unit unit;
-  final VoidCallback onTap;
-  const _BudgetRow(
-      {required this.cat,
-      required this.spent,
-      required this.unit,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final has = cat.budget > 0;
-    final ratio = has ? spent / cat.budget : 0.0;
-    final color = ratio > 1
-        ? BColors.expenseText
-        : ratio >= .8
-            ? BColors.annotation
-            : BColors.incomeText;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Material(
-        color: BColors.tertiary,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text(cat.emoji, style: const TextStyle(fontSize: 20)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(cat.name)),
-                MoneyText(spent, unit, size: 14),
-                Text(has ? '  /  ' : '', style: const TextStyle(fontSize: 12)),
-                if (has) MoneyText(cat.budget, unit, size: 12),
-              ]),
-              if (has) ...[
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: ratio.clamp(0, 1).toDouble(),
-                    minHeight: 8,
-                    color: color,
-                    backgroundColor: Colors.white,
-                  ),
-                ),
-              ],
-            ]),
-          ),
-        ),
-      ),
-    );
+  Future<void> _edit(
+      BuildContext context, WidgetRef ref, CategoryBudget item) async {
+    final settings = ref.read(settingsProvider);
+    final controller = TextEditingController(
+        text: '${toDisplay(item.category.budget, settings.unit)}');
+    var cadence = item.cadence;
+    var rollover = item.rollover;
+    await showDialog<void>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+            builder: (context, set) => AlertDialog(
+                    title: Text('بودجه ${item.category.name}'),
+                    content: SingleChildScrollView(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                      TextField(
+                          controller: controller,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [ThousandsFormatter()],
+                          decoration: InputDecoration(
+                              labelText: 'مبلغ',
+                              suffixText: unitLabel(settings.unit))),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                          initialValue: cadence,
+                          items: budgetCadences.entries
+                              .map((e) => DropdownMenuItem(
+                                  value: e.key, child: Text(e.value)))
+                              .toList(),
+                          onChanged: (v) => set(() => cadence = v!)),
+                      SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('باقی‌مونده بره دوره بعد'),
+                          value: rollover,
+                          onChanged: (v) => set(() => rollover = v)),
+                    ])),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('بی‌خیال')),
+                      FilledButton(
+                          onPressed: () async {
+                            final now = DateTime.now();
+                            final selected = ref.read(periodProvider);
+                            final date = !now.isBefore(selected.start) &&
+                                    now.isBefore(selected.end)
+                                ? now
+                                : selected.start;
+                            await saveBudget(
+                                ref.repo,
+                                item.category,
+                                fromDisplay(parseAmount(controller.text),
+                                    settings.unit),
+                                cadence,
+                                rollover,
+                                date,
+                                settings.startDay);
+                            ref.bump();
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                          child: const Text('ذخیره'))
+                    ])));
+    controller.dispose();
   }
 }

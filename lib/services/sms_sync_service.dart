@@ -26,11 +26,19 @@ class SmsSyncService {
   final Repo repo;
   final SmsQuery _query = SmsQuery();
   static const _uuid = Uuid();
+  bool _syncing = false;
 
   SmsSyncService(this.repo);
 
   /// بررسی و اجرای همگام‌سازی خودکار یا دستی پیامک‌ها
-  Future<SmsSyncResult> sync({bool requestPermission = false, int count = 200}) async {
+  Future<SmsSyncResult> sync(
+      {bool requestPermission = false, int count = 200}) async {
+    if (_syncing) {
+      return const SmsSyncResult(
+          success: false,
+          importedCount: 0,
+          message: 'پیامک‌ها دارن بررسی می‌شن');
+    }
     // خواندن پیامک فقط در سیستم‌عامل اندروید امکان‌پذیر است
     if (!Platform.isAndroid) {
       return const SmsSyncResult(
@@ -56,6 +64,7 @@ class SmsSyncService {
       }
     }
 
+    _syncing = true;
     try {
       final messages = await _query.querySms(
         kinds: [SmsQueryKind.inbox],
@@ -90,6 +99,14 @@ class SmsSyncService {
         // پیدا کردن حساب متناظر با این پیامک
         final account = _matchAccount(parsed, accounts);
         if (account == null) continue;
+        if (parsed.kind == TxnKind.income &&
+            parsed.cardSuffix == account.cardSuffix &&
+            account.cardSuffix.isNotEmpty &&
+            await repo.linkIncomingTransferSms(
+                smsId, account.id, parsed.amount, parsed.occurredAt)) {
+          importedIds.add(smsId);
+          continue;
+        }
 
         parsedList.add((parsed: parsed, account: account, smsId: smsId));
       }
@@ -106,6 +123,16 @@ class SmsSyncService {
           final itemB = parsedList[j];
           if (itemB.parsed.kind != TxnKind.income) continue;
           if (itemA.account.id == itemB.account.id) continue;
+          if (itemA.account.cardSuffix.isEmpty ||
+              itemB.account.cardSuffix.isEmpty ||
+              itemA.parsed.cardSuffix != itemA.account.cardSuffix ||
+              itemB.parsed.cardSuffix != itemB.account.cardSuffix) {
+            continue;
+          }
+          if (itemA.parsed.toCardSuffix != null &&
+              itemA.parsed.toCardSuffix != itemB.account.cardSuffix) {
+            continue;
+          }
           if (itemA.parsed.amount != itemB.parsed.amount) continue;
 
           // فاصله زمانی زیر ۶۰ دقیقه برای انتقال بین حساب‌های خود شخص
@@ -113,7 +140,8 @@ class SmsSyncService {
               .difference(itemB.parsed.occurredAt)
               .abs()
               .inMinutes;
-          if (diff <= 60) {
+          if (diff <= 5 &&
+              itemA.parsed.toCardSuffix == itemB.account.cardSuffix) {
             pairedIndices.add(i);
             pairedIndices.add(j);
 
@@ -133,12 +161,10 @@ class SmsSyncService {
               occurredAt: itemA.parsed.occurredAt,
             );
 
-            await repo.upsertTxn(txn);
-            await repo.recordImportedSms(itemA.smsId, txnId);
-            await repo.recordImportedSms(itemB.smsId, txnId);
+            final added = await repo.importSms(txn, [itemA.smsId, itemB.smsId]);
             importedIds.add(itemA.smsId);
             importedIds.add(itemB.smsId);
-            importedCount++;
+            if (added) importedCount++;
             break;
           }
         }
@@ -164,7 +190,8 @@ class SmsSyncService {
           }
         }
 
-        final isTransfer = targetAccount != null;
+        final isTransfer =
+            targetAccount != null && parsed.kind == TxnKind.expense;
         final txnId = _uuid.v4();
         final txn = Txn(
           id: txnId,
@@ -184,10 +211,9 @@ class SmsSyncService {
           occurredAt: parsed.occurredAt, // تاریخ دقیق در ماه مربوط به خودش
         );
 
-        await repo.upsertTxn(txn);
-        await repo.recordImportedSms(item.smsId, txnId);
+        final added = await repo.importSms(txn, [item.smsId]);
         importedIds.add(item.smsId);
-        importedCount++;
+        if (added) importedCount++;
       }
 
       return SmsSyncResult(
@@ -203,46 +229,36 @@ class SmsSyncService {
         importedCount: 0,
         message: 'خطا در خواندن پیامک‌ها: $e',
       );
+    } finally {
+      _syncing = false;
     }
   }
 
-  /// تطبیق هوشمند پیامک با حساب‌های کاربر در برنامه
+  /// شماره کارت صریح اولویت دارد. بانک مشترک بین چند حساب قابل حدس زدن نیست.
   Account? _matchAccount(ParsedBankSms sms, List<Account> accounts) {
-    if (accounts.isEmpty) return null;
-
-    // ۱. بررسی تطبیق ۴ رقم آخر کارت
-    if (sms.cardSuffix != null && sms.cardSuffix!.isNotEmpty) {
-      for (final a in accounts) {
-        if (a.cardSuffix.isNotEmpty && a.cardSuffix == sms.cardSuffix) {
-          return a;
-        }
-        if (a.name.contains(sms.cardSuffix!)) {
-          return a;
-        }
-      }
+    final suffix = sms.cardSuffix;
+    if (suffix != null && suffix.isNotEmpty) {
+      final matches = accounts
+          .where((a) => a.cardSuffix == suffix || a.name.contains(suffix))
+          .toList();
+      if (matches.length == 1) return matches.first;
+      if (matches.length > 1) return null;
     }
-
-    // ۲. بررسی تطبیق نام بانک در فیلد bank
-    for (final a in accounts) {
-      if (a.bank.isNotEmpty &&
-          (a.bank.contains(sms.bankName) || sms.bankName.contains(a.bank))) {
-        return a;
-      }
+    final bankName = sms.bankName.replaceAll('بانک', '').trim();
+    if (bankName.isEmpty) return null;
+    final matches = accounts
+        .where((a) =>
+            a.kind != 'cash' &&
+            ((a.bank.isNotEmpty &&
+                    (a.bank.contains(bankName) || bankName.contains(a.bank))) ||
+                a.name.contains(bankName)))
+        .toList();
+    if (matches.length != 1) return null;
+    if (suffix != null &&
+        matches.first.cardSuffix.isNotEmpty &&
+        matches.first.cardSuffix != suffix) {
+      return null;
     }
-
-    // ۳. بررسی وجود نام بانک در عنوان حساب (مثل «کارت ملت» -> «بانک ملت»)
-    for (final a in accounts) {
-      final cleanBank = sms.bankName.replaceAll('بانک', '').trim();
-      if (a.name.contains(cleanBank) || a.name.contains(sms.bankName)) {
-        return a;
-      }
-    }
-
-    // ۴. انتخاب پیش‌فرض اولین حساب بانکی
-    for (final a in accounts) {
-      if (a.kind == 'bank') return a;
-    }
-
-    return accounts.first;
+    return matches.first;
   }
 }

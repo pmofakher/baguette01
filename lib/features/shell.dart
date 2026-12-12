@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
 import '../state/providers.dart';
+import '../services/alert_coordinator.dart';
+import '../services/google_backup.dart';
+import '../services/market_service.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell shell;
@@ -13,13 +17,72 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell>
+    with WidgetsBindingObserver {
+  Timer? _cloudTimer;
+  Timer? _refreshTimer;
+  bool _cloudBusy = false;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (mounted) {
+        ref.invalidate(marketProvider);
+        _queueSync();
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkAutoSync();
+      _queueSync();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _queueSync();
+      _checkAutoSync();
+      ref.invalidate(marketProvider);
+    }
+  }
+
+  void _queueSync() {
+    _cloudTimer?.cancel();
+    _cloudTimer = Timer(const Duration(seconds: 3), _syncCloud);
+  }
+
+  Future<void> _syncCloud() async {
+    if (!mounted || _cloudBusy) return;
+    _cloudBusy = true;
+    final version = ref.read(versionProvider);
+    try {
+      final restored = await ref.read(googleBackupProvider).sync();
+      if (!mounted) return;
+      ref.read(cloudSyncStatusProvider.notifier).state = null;
+      if (restored) {
+        await ref
+            .read(settingsProvider.notifier)
+            .update(await ref.repo.loadSettings());
+        ref.bump();
+      }
+    } catch (e) {
+      if (mounted) {
+        ref.read(cloudSyncStatusProvider.notifier).state =
+            'سینک گوگل انجام نشد. $e';
+      }
+    } finally {
+      _cloudBusy = false;
+      if (mounted && version != ref.read(versionProvider)) _queueSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cloudTimer?.cancel();
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _checkAutoSync() async {
@@ -41,6 +104,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(alertsProvider);
+    ref.listen(versionProvider, (_, __) => _queueSync());
     return Scaffold(
       body: SafeArea(bottom: false, child: widget.shell),
       floatingActionButton:
@@ -48,8 +113,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       bottomNavigationBar: NavigationBar(
         selectedIndex: widget.shell.currentIndex,
-        onDestinationSelected: (i) =>
-            widget.shell.goBranch(i, initialLocation: i == widget.shell.currentIndex),
+        onDestinationSelected: (i) => widget.shell
+            .goBranch(i, initialLocation: i == widget.shell.currentIndex),
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -110,7 +175,10 @@ class _QuickAddFabState extends State<QuickAddFab> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_open) ...[_pill('خرج جدید', 'expense'), _pill('دخل جدید', 'income')],
+        if (_open) ...[
+          _pill('خرج جدید', 'expense'),
+          _pill('دخل جدید', 'income')
+        ],
         FloatingActionButton(
           onPressed: () => setState(() => _open = !_open),
           child: AnimatedRotation(
