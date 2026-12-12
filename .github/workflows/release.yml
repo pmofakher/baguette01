@@ -60,7 +60,7 @@ jobs:
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           test -x "$apksigner"
           certificates=$("$apksigner" verify --print-certs "$apk")
-          fingerprints=$(sed -nE 's/^Signer .+ certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' <<< "$certificates" | tr '[:upper:]' '[:lower:]' | sort -u)
+          fingerprints=$(sed -nE 's/^.*Signer.* certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' <<< "$certificates" | tr '[:upper:]' '[:lower:]' | sort -u)
           # SHA-256 fingerprint of the published v0.4.0 signing certificate.
           expected=f330c37f9d99c90cdfeda31870aeaa5f4e08f95a2a4d7beed5aa7080d2c1dc2a
           printf '%s\n' "$certificates"
