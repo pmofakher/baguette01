@@ -1,3 +1,4 @@
+import 'localization.dart';
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +26,7 @@ class BTopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
       child: Row(children: [
         Expanded(
-          child: Text(title,
+          child: AppText(title,
               style: Theme.of(context)
                   .textTheme
                   .titleLarge
@@ -39,11 +40,11 @@ class BTopBar extends StatelessWidget {
           PopupMenuButton<String>(
             onSelected: (v) => context.push('/$v'),
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'categories', child: Text('دسته‌ها')),
-              PopupMenuItem(value: 'wealth', child: Text('دارایی و بدهی')),
+              PopupMenuItem(value: 'categories', child: AppText('دسته‌ها')),
+              PopupMenuItem(value: 'wealth', child: AppText('دارایی و بدهی')),
               PopupMenuItem(
-                  value: 'plans', child: Text('برنامه‌ها و پس‌انداز')),
-              PopupMenuItem(value: 'settings', child: Text('تنظیمات')),
+                  value: 'plans', child: AppText('برنامه‌ها و پس‌انداز')),
+              PopupMenuItem(value: 'settings', child: AppText('تنظیمات')),
             ],
             child: Container(
               width: 40,
@@ -64,30 +65,89 @@ class MonthPager extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final m = ref.watch(monthProvider);
-    final cur = currentAnchor(ref.watch(settingsProvider).startDay);
-    final isCurrent = m.year == cur.year && m.month == cur.month;
+    final settings = ref.watch(settingsProvider);
+    final english = settings.language == 'en';
+    final cur = calendarAnchor(settings.startDay, gregorian: english);
+    final isCurrent = !m.toDateTime().isBefore(cur.toDateTime());
     final n = ref.read(monthProvider.notifier);
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
       IconButton(
-          tooltip: 'ماه قبل',
-          onPressed: () => n.state = addMonths(m, -1),
-          icon: const Icon(Icons.chevron_right,
-              textDirection: TextDirection.ltr)),
-      SizedBox(
-          width: 140,
-          child: Text(monthLabel(m),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontWeight: FontWeight.w600))),
+          tooltip: tr(context, 'ماه قبل'),
+          onPressed: () =>
+              n.state = shiftCalendarMonth(m, -1, gregorian: english),
+          icon: Icon(english ? Icons.chevron_left : Icons.chevron_right)),
+      TextButton(
+          onPressed: () async {
+            final selected =
+                await showMonthYearPicker(context, m, gregorian: english);
+            if (selected != null && context.mounted) n.state = selected;
+          },
+          child: SizedBox(
+              width: 140,
+              child: AppText(calendarMonthLabel(m, gregorian: english),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontWeight: FontWeight.w600)))),
       IconButton(
-          tooltip: 'ماه بعد',
-          onPressed: isCurrent ? null : () => n.state = addMonths(m, 1),
-          icon:
-              const Icon(Icons.chevron_left, textDirection: TextDirection.ltr)),
+          tooltip: tr(context, 'ماه بعد'),
+          onPressed: isCurrent
+              ? null
+              : () => n.state = shiftCalendarMonth(m, 1, gregorian: english),
+          icon: Icon(english ? Icons.chevron_right : Icons.chevron_left)),
     ]);
   }
 }
 
 /// مبلغ با رقم‌های کم‌رنگ‌شده بعد از اولین ویرگول (مثل فیگما)
+Future<Jalali?> showMonthYearPicker(BuildContext context, Jalali initial,
+    {required bool gregorian}) {
+  final date = initial.toDateTime();
+  var year = gregorian ? date.year : initial.year;
+  var month = gregorian ? date.month : initial.month;
+  final now = DateTime.now();
+  final maxYear = gregorian ? now.year + 10 : Jalali.now().year + 10;
+  final minYear = gregorian ? 1950 : 1329;
+  return showDialog<Jalali>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+          builder: (context, set) => AlertDialog(
+                title: AppText(
+                    gregorian ? 'Select month and year' : 'انتخاب ماه و سال'),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  DropdownButtonFormField<int>(
+                      initialValue: year,
+                      items: [
+                        for (var y = minYear; y <= maxYear; y++)
+                          DropdownMenuItem(value: y, child: AppText('$y'))
+                      ],
+                      onChanged: (v) => set(() => year = v!)),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int>(
+                      initialValue: month,
+                      items: [
+                        for (var m = 1; m <= 12; m++)
+                          DropdownMenuItem(
+                              value: m,
+                              child: AppText((gregorian
+                                  ? gregorianMonths
+                                  : monthNames)[m - 1]))
+                      ],
+                      onChanged: (v) => set(() => month = v!)),
+                ]),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: AppText(gregorian ? 'Cancel' : 'بی‌خیال')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(
+                          context,
+                          gregorian
+                              ? Jalali.fromDateTime(DateTime(year, month))
+                              : Jalali(year, month, 1)),
+                      child: AppText(gregorian ? 'Select' : 'انتخاب'))
+                ],
+              )));
+}
+
 class MoneyText extends StatelessWidget {
   final int rial;
   final Unit unit;
@@ -108,7 +168,7 @@ class MoneyText extends StatelessWidget {
       child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(s, style: style)),
+          child: AppText(s, style: style)),
     );
   }
 }
@@ -160,7 +220,7 @@ class TxnTile extends ConsumerWidget {
                                 size: 20),
                             const SizedBox(width: 8),
                             Expanded(
-                                child: Text(title,
+                                child: AppText(title,
                                     style: const TextStyle(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w600))),
@@ -178,12 +238,12 @@ class TxnTile extends ConsumerWidget {
                                       color: color,
                                       weight: FontWeight.w700,
                                       sign: !transfer),
-                                  Text(unitLabel(unit),
+                                  AppText(unitLabel(unit),
                                       style: const TextStyle(fontSize: 12)),
                                 ])),
                           ]),
                       const SizedBox(height: 8),
-                      Text(
+                      AppText(
                           transfer
                               ? '${names[t.accountId] ?? 'مبدأ'} ← ${names[t.toAccountId] ?? 'مقصد'}'
                               : '${names[t.accountId] ?? 'حساب'} · ${hm(t.occurredAt)}',
@@ -194,7 +254,7 @@ class TxnTile extends ConsumerWidget {
                           TextButton(
                               onPressed: () =>
                                   showQuickCategoryPicker(context, ref, t),
-                              child: Text(
+                              child: AppText(
                                   parts.isNotEmpty
                                       ? 'بین ${parts.length} دسته تقسیم شده'
                                       : cats[t.categoryId]?.name ??
@@ -204,17 +264,17 @@ class TxnTile extends ConsumerWidget {
                             TextButton(
                                 onPressed: () =>
                                     showQuickNecessityPicker(context, ref, t),
-                                child: Text(t.necessity.label,
+                                child: AppText(t.necessity.label,
                                     style: TextStyle(
                                         fontSize: 12,
                                         color: necessityColor(t.necessity)))),
                         ]),
                       if (t.ignored)
-                        const Text('در گزارش‌ها نادیده گرفته شده',
+                        const AppText('در گزارش‌ها نادیده گرفته شده',
                             style: TextStyle(
                                 fontSize: 12, color: BColors.secondary)),
                       if (t.investment)
-                        const Text('سرمایه‌گذاری',
+                        const AppText('سرمایه‌گذاری',
                             style: TextStyle(fontSize: 12)),
                     ])),
           ),
@@ -248,14 +308,14 @@ class NecessityFilterBar extends StatelessWidget {
       child: Row(
         children: [
           ChoiceChip(
-            label: const Text('همه', style: TextStyle(fontSize: 12)),
+            label: const AppText('همه', style: TextStyle(fontSize: 12)),
             selected: selected == null,
             onSelected: (_) => onChanged(null),
           ),
           for (final n in Necessity.values) ...[
             const SizedBox(width: 8),
             ChoiceChip(
-              label: Text(n.label, style: const TextStyle(fontSize: 12)),
+              label: AppText(n.label, style: const TextStyle(fontSize: 12)),
               selected: selected == n,
               selectedColor: necessityColor(n).withAlpha(45),
               onSelected: (_) => onChanged(selected == n ? null : n),
@@ -278,7 +338,7 @@ Future<void> showQuickNecessityPicker(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppText(
               'برچسب هزینه برای «${t.title.isNotEmpty ? t.title : t.kind.label}»',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
@@ -289,7 +349,7 @@ Future<void> showQuickNecessityPicker(
               children: [
                 for (final n in Necessity.values)
                   ChoiceChip(
-                    label: Text(n.label),
+                    label: AppText(n.label),
                     selected: t.necessity == n,
                     selectedColor: necessityColor(n).withAlpha(45),
                     onSelected: (_) async {
@@ -323,7 +383,7 @@ Future<void> showQuickCategoryPicker(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            AppText(
               'انتخاب دسته برای «${t.title.isNotEmpty ? t.title : t.kind.label}»',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
@@ -334,8 +394,8 @@ Future<void> showQuickCategoryPicker(
               children: [
                 for (final c in cats)
                   ActionChip(
-                    avatar: Text(c.emoji),
-                    label: Text(c.name),
+                    avatar: AppText(c.emoji),
+                    label: AppText(c.name),
                     onPressed: () async {
                       await ref
                           .read(repoProvider)
@@ -347,7 +407,7 @@ Future<void> showQuickCategoryPicker(
                 ActionChip(
                   avatar: const Icon(Icons.add,
                       size: 18, color: BColors.primaryDark),
-                  label: const Text('دسته جدید +',
+                  label: const AppText('دسته جدید +',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   backgroundColor: BColors.annotation.withAlpha(80),
                   onPressed: () async {
@@ -379,7 +439,7 @@ Future<void> showCreateCategoryAndAssign(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          AppText(
             'ساخت دسته جدید برای ${t.kind == TxnKind.expense ? "خرج" : "درآمد"}',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
@@ -404,8 +464,8 @@ Future<void> showCreateCategoryAndAssign(
                 child: TextField(
                   controller: nameCtrl,
                   autofocus: true,
-                  decoration: const InputDecoration(
-                      hintText: 'نام دسته (مثلاً کافه، اینترنت)'),
+                  decoration: InputDecoration(
+                      hintText: tr(context, 'نام دسته (مثلاً کافه، اینترنت)')),
                 ),
               ),
             ],
@@ -432,7 +492,7 @@ Future<void> showCreateCategoryAndAssign(
               ref.bump();
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('ذخیره و اختصاص به این تراکنش'),
+            child: const AppText('ذخیره و اختصاص به این تراکنش'),
           ),
         ],
       ),
@@ -498,7 +558,7 @@ class EmptyState extends StatelessWidget {
               opacity: .9,
               child: Image.asset('assets/images/logo.png', width: 120)),
           const SizedBox(height: 12),
-          Text(text,
+          AppText(text,
               textAlign: TextAlign.center,
               style: const TextStyle(color: BColors.secondary)),
         ]),
@@ -513,7 +573,7 @@ Future<int?> showAmountPrompt(BuildContext context,
   return showDialog<int>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(title),
+      title: AppText(title),
       content: TextField(
         controller: c,
         autofocus: true,
@@ -524,11 +584,12 @@ Future<int?> showAmountPrompt(BuildContext context,
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            onPressed: () => Navigator.pop(ctx),
+            child: const AppText('انصراف')),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(90, 44)),
           onPressed: () => Navigator.pop(ctx, parseAmount(c.text)),
-          child: const Text('ذخیره'),
+          child: const AppText('ذخیره'),
         ),
       ],
     ),
@@ -539,14 +600,14 @@ Future<bool> confirm(BuildContext context, String text) async =>
     (await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        content: Text(text),
+        content: AppText(text),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('خیر')),
+              child: const AppText('خیر')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('بله')),
+              child: const AppText('بله')),
         ],
       ),
     )) ??
@@ -570,7 +631,7 @@ Future<DateTime?> showJalaliPicker(BuildContext context, DateTime initial) {
           scrollController: c,
           itemExtent: 40,
           onSelectedItemChanged: on,
-          children: [for (final s in items) Center(child: Text(s))],
+          children: [for (final s in items) Center(child: AppText(s))],
         ),
       );
 
@@ -595,7 +656,7 @@ Future<DateTime?> showJalaliPicker(BuildContext context, DateTime initial) {
             padding: const EdgeInsets.all(16),
             child: FilledButton(
               onPressed: () => Navigator.pop(ctx, Jalali(y, m, d).toDateTime()),
-              child: const Text('تأیید'),
+              child: const AppText('تأیید'),
             ),
           ),
         ]),

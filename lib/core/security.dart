@@ -1,5 +1,7 @@
+import 'localization.dart';
 import 'owned_controllers.dart';
 import 'dart:convert';
+import 'pin_field.dart';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
@@ -123,27 +125,54 @@ Future<String?> askSecret(BuildContext context,
           controllers: [first, second],
           child: StatefulBuilder(builder: (context, set) {
             return AlertDialog(
-                title: Text(title),
+                title: AppText(title),
                 content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  TextField(
-                      controller: first,
-                      obscureText: true,
-                      autofocus: true,
-                      maxLength: pin ? 4 : null,
-                      keyboardType: pin
-                          ? TextInputType.number
-                          : TextInputType.visiblePassword,
-                      inputFormatters: pin
-                          ? [
-                              FilteringTextInputFormatter.allow(
-                                  RegExp('[0-9۰-۹٠-٩]'))
-                            ]
-                          : [],
-                      decoration: InputDecoration(
-                          labelText:
-                              pin ? 'رمز ۴ رقمی' : 'رمز حداقل ۸ کاراکتر'),
-                      onChanged: (_) => set(() {})),
-                  if (confirm)
+                  if (pin)
+                    PinField(
+                        controller: first,
+                        onCompleted: () {
+                          if (!confirm) {
+                            Navigator.pop(context, first.text);
+                          } else {
+                            set(() {});
+                            FocusScope.of(context).nextFocus();
+                          }
+                        })
+                  else
+                    TextField(
+                        controller: first,
+                        obscureText: true,
+                        autofocus: true,
+                        maxLength: pin ? 4 : null,
+                        keyboardType: pin
+                            ? TextInputType.number
+                            : TextInputType.visiblePassword,
+                        inputFormatters: pin
+                            ? [
+                                FilteringTextInputFormatter.allow(
+                                    RegExp('[0-9۰-۹٠-٩]'))
+                              ]
+                            : [],
+                        decoration: InputDecoration(
+                            labelText: tr(context,
+                                pin ? 'رمز ۴ رقمی' : 'رمز حداقل ۸ کاراکتر')),
+                        onChanged: (_) => set(() {})),
+                  if (confirm && pin) ...[
+                    const SizedBox(height: 16),
+                    const AppText('تکرار رمز'),
+                    PinField(
+                        controller: second,
+                        autofocus: false,
+                        onCompleted: () {
+                          if (AppSecurity._digits(first.text) ==
+                              AppSecurity._digits(second.text)) {
+                            Navigator.pop(context, first.text);
+                          } else {
+                            set(() {});
+                          }
+                        }),
+                  ],
+                  if (confirm && !pin)
                     TextField(
                         controller: second,
                         obscureText: true,
@@ -157,14 +186,14 @@ Future<String?> askSecret(BuildContext context,
                                     RegExp('[0-9۰-۹٠-٩]'))
                               ]
                             : [],
-                        decoration:
-                            const InputDecoration(labelText: 'تکرار رمز'),
+                        decoration: InputDecoration(
+                            labelText: tr(context, 'تکرار رمز')),
                         onChanged: (_) => set(() {})),
                 ]),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('بی‌خیال')),
+                      child: const AppText('بی‌خیال')),
                   FilledButton(
                       onPressed: (pin
                                   ? first.text.length == 4
@@ -172,7 +201,7 @@ Future<String?> askSecret(BuildContext context,
                               (!confirm || first.text == second.text)
                           ? () => Navigator.pop(context, first.text)
                           : null,
-                      child: const Text('ادامه'))
+                      child: const AppText('ادامه'))
                 ]);
           })));
 
@@ -252,35 +281,35 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
             excluding: _locked,
             child: Offstage(offstage: _locked, child: widget.child)),
         if (_locked)
-          Scaffold(
-              body: Center(
-                  child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.lock_outline_rounded, size: 52),
-                        const SizedBox(height: 24),
-                        Text('باگت خودته، رمزش رو بزن',
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 24),
-                        SizedBox(
-                            width: 240,
-                            child: TextField(
-                                controller: _pin,
-                                obscureText: true,
-                                maxLength: 4,
-                                textAlign: TextAlign.center,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.allow(
-                                      RegExp('[0-9۰-۹٠-٩]'))
-                                ],
-                                decoration: InputDecoration(
-                                    labelText: 'رمز ۴ رقمی', errorText: _error),
-                                onSubmitted: (_) => _unlock())),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                            onPressed: _busy ? null : _unlock,
-                            child: Text(_busy ? 'یه لحظه…' : 'باز کن')),
-                      ])))),
+          HeroControllerScope.none(
+              child: Navigator(pages: [
+            MaterialPage(
+                child: Scaffold(
+                    body: Center(
+                        child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.lock_outline_rounded,
+                                      size: 52),
+                                  const SizedBox(height: 24),
+                                  AppText('رمز را وارد کنید',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge),
+                                  const SizedBox(height: 24),
+                                  PinField(
+                                      controller: _pin,
+                                      enabled: !_busy,
+                                      onCompleted: _unlock),
+                                  if (_error != null)
+                                    AppText(_error!,
+                                        style:
+                                            const TextStyle(color: Colors.red)),
+                                  const SizedBox(height: 16),
+                                  if (_busy) const CircularProgressIndicator(),
+                                ])))))
+          ], onDidRemovePage: (_) {})),
       ]);
 }

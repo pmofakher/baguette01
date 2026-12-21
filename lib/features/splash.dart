@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -57,10 +58,10 @@ class _SplashPageState extends ConsumerState<SplashPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Image.asset('assets/images/logo.png', width: 260),
               const SizedBox(height: 16),
-              const Text('باگت',
+              const AppText('باگت',
                   style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              const Text('باگ ولخرجیت کجاس ؟',
+              const AppText('باگ ولخرجیت کجاس ؟',
                   style: TextStyle(color: BColors.primary)),
               const SizedBox(height: 28),
               const SizedBox(
@@ -68,7 +69,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
                   height: 24,
                   child: CircularProgressIndicator(strokeWidth: 2.5)),
               const SizedBox(height: 20),
-              Text(
+              AppText(
                 _quote,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
@@ -119,10 +120,10 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             const Spacer(),
             Image.asset('assets/images/logo.png', width: 200),
             const SizedBox(height: 8),
-            const Text('باگت',
+            const AppText('باگت',
                 style: TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            const Text(
+            const AppText(
               'مدیریت هزینه‌ات رو شروع کن،\nباگ ولخرجیت رو پیدا کن.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.8),
@@ -130,11 +131,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage> {
             const SizedBox(height: 28),
             TextField(
               controller: _name,
-              decoration: const InputDecoration(
-                  hintText: 'اسمت چیه؟ (اختیاری)', fillColor: Colors.white),
+              decoration: InputDecoration(
+                  hintText: tr(context, 'اسمت چیه؟ (اختیاری)'),
+                  fillColor: Colors.white),
             ),
             const Spacer(),
-            FilledButton(onPressed: _start, child: const Text('بزن بریم')),
+            FilledButton(onPressed: _start, child: const AppText('بزن بریم')),
           ]),
         ),
       ),

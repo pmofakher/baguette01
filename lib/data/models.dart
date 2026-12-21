@@ -52,6 +52,7 @@ class Settings {
   final bool onboarded;
   final bool autoSmsSync;
   final bool gregorian;
+  final String language;
   const Settings({
     this.name = '',
     this.unit = Unit.toman,
@@ -59,6 +60,7 @@ class Settings {
     this.onboarded = false,
     this.autoSmsSync = true,
     this.gregorian = false,
+    this.language = 'fa',
   });
 
   Settings copyWith({
@@ -68,6 +70,7 @@ class Settings {
     bool? onboarded,
     bool? autoSmsSync,
     bool? gregorian,
+    String? language,
   }) =>
       Settings(
         name: name ?? this.name,
@@ -76,6 +79,7 @@ class Settings {
         onboarded: onboarded ?? this.onboarded,
         autoSmsSync: autoSmsSync ?? this.autoSmsSync,
         gregorian: gregorian ?? this.gregorian,
+        language: language ?? this.language,
       );
 }
 

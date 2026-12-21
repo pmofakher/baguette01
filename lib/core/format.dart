@@ -120,3 +120,50 @@ DateTimeRange periodOf(Jalali anchor, int startDay) {
 }
 
 String monthLabel(Jalali a) => '${monthNames[a.month - 1]} ${a.year}';
+
+const gregorianMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December'
+];
+
+Jalali calendarAnchor(int startDay, {bool gregorian = false, DateTime? now}) {
+  if (!gregorian) return currentAnchor(startDay);
+  final date = now ?? DateTime.now();
+  var first = DateTime(date.year, date.month);
+  if (date.day <
+      startDay.clamp(1, DateTime(date.year, date.month + 1, 0).day)) {
+    first = DateTime(date.year, date.month - 1);
+  }
+  return Jalali.fromDateTime(first);
+}
+
+Jalali shiftCalendarMonth(Jalali anchor, int count, {bool gregorian = false}) {
+  if (!gregorian) return addMonths(anchor, count);
+  final date = anchor.toDateTime();
+  return Jalali.fromDateTime(DateTime(date.year, date.month + count));
+}
+
+DateTimeRange calendarPeriod(Jalali anchor, int startDay,
+    {bool gregorian = false}) {
+  if (!gregorian) return periodOf(anchor, startDay);
+  final date = anchor.toDateTime();
+  DateTime start(int offset) => DateTime(date.year, date.month + offset,
+      startDay.clamp(1, DateTime(date.year, date.month + offset + 1, 0).day));
+  return DateTimeRange(start: start(0), end: start(1));
+}
+
+String calendarMonthLabel(Jalali anchor, {bool gregorian = false}) {
+  if (!gregorian) return monthLabel(anchor);
+  final date = anchor.toDateTime();
+  return '${gregorianMonths[date.month - 1]} ${date.year}';
+}

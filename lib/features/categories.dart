@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -17,8 +18,14 @@ class CategoriesPage extends ConsumerWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('دسته‌ها'),
-          bottom: const TabBar(tabs: [Tab(text: 'خرج'), Tab(text: 'درآمد')]),
+          title: const AppText('دسته‌ها'),
+          actions: [
+            TextButton(
+                onPressed: () => showCategorySelection(context),
+                child: const AppText('انتخاب دسته‌ها'))
+          ],
+          bottom: const TabBar(
+              tabs: [Tab(child: AppText('خرج')), Tab(child: AppText('درآمد'))]),
         ),
         body: const TabBarView(children: [
           _CatList(TxnKind.expense),
@@ -29,13 +36,42 @@ class CategoriesPage extends ConsumerWidget {
   }
 }
 
+Future<void> showCategorySelection(BuildContext context) =>
+    showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (context) => SizedBox(
+            height: MediaQuery.sizeOf(context).height * .75,
+            child: Consumer(builder: (context, ref, _) {
+              final catalog = ref.watch(categoryCatalogProvider);
+              return catalog.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (_, __) => const AppText('اطلاعات دسته‌ها دریافت نشد'),
+                  data: (categories) => ListView(children: [
+                        const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: AppText('انتخاب دسته‌ها')),
+                        for (final category in categories)
+                          CheckboxListTile(
+                              title: AppText(category.name),
+                              value: category.enabled,
+                              onChanged: (value) async {
+                                await ref.repo.upsertCategory(
+                                    category.copyWith(enabled: value ?? false));
+                                ref.bump();
+                              }),
+                      ]));
+            })));
+
 class _CatList extends ConsumerWidget {
   final TxnKind kind;
   const _CatList(this.kind);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final cats = (ref.watch(categoryCatalogProvider).valueOrNull ?? [])
+    final cats = (ref.watch(categoriesProvider(kind)).valueOrNull ?? [])
         .where((c) => c.kind == kind)
         .toList();
     final unit = ref.watch(settingsProvider).unit;
@@ -60,7 +96,7 @@ class _CatList extends ConsumerWidget {
                         child: ListTile(
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(14)),
-                          leading: Text(c.emoji,
+                          leading: AppText(c.emoji,
                               style: const TextStyle(fontSize: 22)),
                           trailing: Switch(
                               value: c.enabled,
@@ -69,9 +105,9 @@ class _CatList extends ConsumerWidget {
                                     .upsertCategory(c.copyWith(enabled: v));
                                 ref.bump();
                               }),
-                          title: Text(c.name),
+                          title: AppText(c.name),
                           subtitle: kind == TxnKind.expense && c.budget > 0
-                              ? Text(
+                              ? AppText(
                                   'بودجه: ${money(c.budget, unit)} ${unitLabel(unit)}',
                                   style: const TextStyle(fontSize: 12))
                               : null,
@@ -104,7 +140,7 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
         padding: EdgeInsets.fromLTRB(
             24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(existing == null ? 'افزودن دسته جدید' : 'ویرایش دسته',
+          AppText(existing == null ? 'افزودن دسته جدید' : 'ویرایش دسته',
               style:
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 16),
@@ -123,7 +159,8 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
             Expanded(
               child: TextField(
                   controller: name,
-                  decoration: const InputDecoration(hintText: 'نام دسته')),
+                  decoration:
+                      InputDecoration(hintText: tr(context, 'نام دسته'))),
             ),
           ]),
           if (kind == TxnKind.expense) ...[
@@ -134,12 +171,12 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
               decoration: InputDecoration(
-                  hintText: 'بودجهٔ هر دوره (اختیاری)',
-                  suffixText: unitLabel(unit)),
+                  hintText: tr(context, 'بودجهٔ هر دوره (اختیاری)'),
+                  suffixText: tr(context, unitLabel(unit))),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('در تشخیص نشتی حساب شود'),
+              title: const AppText('در تشخیص نشتی حساب شود'),
               value: leak,
               onChanged: (v) => set(() => leak = v),
             ),
@@ -180,7 +217,7 @@ Future<void> showCategorySheet(BuildContext context, WidgetRef ref,
                   ref.bump();
                   if (ctx.mounted) Navigator.pop(ctx);
                 },
-                child: const Text('ذخیره'),
+                child: const AppText('ذخیره'),
               ),
             ),
           ]),

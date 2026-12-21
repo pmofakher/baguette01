@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,16 +70,16 @@ class _CloudPageState extends ConsumerState<CloudPage> {
     final service = ref.watch(googleBackupProvider);
     final syncError = ref.watch(cloudSyncStatusProvider);
     return Scaffold(
-        appBar: AppBar(title: const Text('گوگل و پشتیبان')),
+        appBar: AppBar(title: const AppText('گوگل و پشتیبان')),
         body: ListView(padding: const EdgeInsets.all(24), children: [
           SectionCard(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text('وصل شدن به گوگل',
+                AppText('وصل شدن به گوگل',
                     style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 12),
-                const Text(
+                const AppText(
                     'Google Drive API و Google Sheets API رو فعال کن. کلاینت اندروید باید با نام com.camros.baguette و SHA-1 نسخهٔ نصب‌شده ثبت بشه.'),
                 const SizedBox(height: 12),
                 TextField(
@@ -103,22 +104,22 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                                   ? 'ورود لغو شد'
                                   : 'وصل شدی به $email';
                             }),
-                    child: const Text('اتصال به گوگل')),
+                    child: const AppText('اتصال به گوگل')),
               ])),
           const SizedBox(height: 20),
           SectionCard(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text('پشتیبان رمزگذاری‌شده در Drive',
+                AppText('پشتیبان رمزگذاری‌شده در Drive',
                     style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
-                const Text(
+                const AppText(
                     'هر پروفایل پشتیبان خودش رو داره. رمز پشتیبان رو نگه دار تا روی گوشی دیگه هم بتونی بازیابیش کنی.'),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                     icon: const Icon(Icons.cloud_upload_outlined),
-                    label: const Text('الان پشتیبان بگیر'),
+                    label: const AppText('الان پشتیبان بگیر'),
                     onPressed: _busy
                         ? null
                         : () async {
@@ -131,7 +132,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                           }),
                 OutlinedButton.icon(
                     icon: const Icon(Icons.cloud_download_outlined),
-                    label: const Text('آخرین نسخه رو از Drive برگردون'),
+                    label: const AppText('آخرین نسخه رو از Drive برگردون'),
                     onPressed: _busy
                         ? null
                         : () async {
@@ -153,8 +154,8 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                           }),
                 SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('وقتی برنامه بازه، با Drive سینک باش'),
-                    subtitle: const Text(
+                    title: const AppText('وقتی برنامه بازه، با Drive سینک باش'),
+                    subtitle: const AppText(
                         'رمز پشتیبان در فضای امن گوشی نگه‌داری می‌شه. تغییر هم‌زمان دو نسخه، نیاز به انتخاب خودت داره.'),
                     value: _automatic,
                     onChanged: _busy
@@ -190,10 +191,10 @@ class _CloudPageState extends ConsumerState<CloudPage> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text('شیت قابل ویرایش',
+                AppText('شیت قابل ویرایش',
                     style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 12),
-                const Text(
+                const AppText(
                     'برای ویرایش مستقیم، داده‌های شیت خوانا ذخیره می‌شن. نام ستون‌ها و شناسه‌ها رو حفظ کن. متن‌ها در خروجی داخل گیومه‌اند و تاریخ‌ها زمان یونیکس به میلی‌ثانیه‌ان.'),
                 const SizedBox(height: 16),
                 OutlinedButton(
@@ -213,12 +214,13 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                               return 'شیت ساخته شد و لینکش کپی شد';
                             });
                           },
-                    child: const Text('شیت جدید بساز')),
+                    child: const AppText('شیت جدید بساز')),
                 const SizedBox(height: 12),
                 TextField(
                     controller: _sheetId,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(labelText: 'شناسهٔ شیت')),
+                    decoration:
+                        InputDecoration(labelText: tr(context, 'شناسهٔ شیت'))),
                 OutlinedButton(
                     onPressed: _busy
                         ? null
@@ -233,11 +235,11 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                               return 'تغییرات شیت وارد شدن';
                             });
                           },
-                    child: const Text('تغییرات شیت رو وارد کن')),
+                    child: const AppText('تغییرات شیت رو وارد کن')),
               ])),
           const SizedBox(height: 20),
-          Text(_status, style: Theme.of(context).textTheme.bodyMedium),
-          if (syncError != null) Text(syncError),
+          AppText(_status, style: Theme.of(context).textTheme.bodyMedium),
+          if (syncError != null) AppText(syncError),
           TextButton(
               onPressed: _busy
                   ? null
@@ -246,7 +248,7 @@ class _CloudPageState extends ConsumerState<CloudPage> {
                         setState(() => _automatic = false);
                         return 'از گوگل جدا شدی';
                       }),
-              child: const Text('قطع اتصال')),
+              child: const AppText('قطع اتصال')),
         ]));
   }
 }

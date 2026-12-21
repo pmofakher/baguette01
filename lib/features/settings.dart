@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import '../core/owned_controllers.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -22,7 +23,7 @@ class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   void _msg(BuildContext c, String s) =>
-      ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(s)));
+      ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: AppText(s)));
 
   Future<void> _export(BuildContext context, WidgetRef ref) async {
     final password =
@@ -75,22 +76,39 @@ class SettingsPage extends ConsumerWidget {
     final bal = ref.watch(balancesProvider).valueOrNull ?? {};
 
     return Scaffold(
-      appBar: AppBar(title: const Text('تنظیمات')),
+      appBar: AppBar(title: const AppText('تنظیمات')),
       body: ListView(padding: const EdgeInsets.all(24), children: [
+        DropdownButtonFormField<String>(
+          initialValue: s.language,
+          decoration:
+              InputDecoration(labelText: tr(context, 'زبان / Language')),
+          items: const [
+            DropdownMenuItem(value: 'fa', child: AppText('فارسی')),
+            DropdownMenuItem(value: 'en', child: AppText('English'))
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            await n.update(ref
+                .read(settingsProvider)
+                .copyWith(language: value, gregorian: value == 'en'));
+            ref.read(monthProvider.notifier).state =
+                calendarAnchor(s.startDay, gregorian: value == 'en');
+          },
+        ),
         ListTile(
             leading: const Icon(Icons.cloud_outlined),
-            title: const Text('گوگل، Drive و شیت'),
-            subtitle: const Text('پشتیبان رمزگذاری‌شده و شیت قابل ویرایش'),
+            title: const AppText('گوگل، Drive و شیت'),
+            subtitle: const AppText('پشتیبان رمزگذاری‌شده و شیت قابل ویرایش'),
             onTap: () => context.push('/cloud')),
         ListTile(
             leading: const Icon(Icons.switch_account_outlined),
-            title: const Text('پروفایل‌های مالی'),
-            subtitle: const Text('برای خودت، خانواده یا کارت حساب جدا بساز'),
+            title: const AppText('پروفایل‌های مالی'),
+            subtitle: const AppText('برای خودت، خانواده یا کارت حساب جدا بساز'),
             onTap: () => _profiles(context, ref)),
         ListTile(
             leading: const Icon(Icons.notifications_outlined),
-            title: const Text('اعلان‌ها و یادآوری دقیق'),
-            subtitle: const Text('مجوز اعلان و یادآوری در ساعت تعیین‌شده'),
+            title: const AppText('اعلان‌ها و یادآوری دقیق'),
+            subtitle: const AppText('مجوز اعلان و یادآوری در ساعت تعیین‌شده'),
             onTap: () async {
               final granted = await Reminders.permissions();
               ref.bump();
@@ -104,15 +122,15 @@ class SettingsPage extends ConsumerWidget {
             }),
         TextFormField(
           initialValue: s.name,
-          decoration: const InputDecoration(labelText: 'اسم'),
+          decoration: InputDecoration(labelText: tr(context, 'اسم')),
           onChanged: (v) => n.update(s.copyWith(name: v.trim())),
         ),
         const SizedBox(height: 20),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.lock_outline),
-          title: const Text('قفل برنامه'),
-          subtitle: const Text('رمز ۴ رقمی رو فعال یا غیرفعال کن'),
+          title: const AppText('قفل برنامه'),
+          subtitle: const AppText('رمز ۴ رقمی رو فعال یا غیرفعال کن'),
           onTap: () async {
             if (await AppSecurity.enabled()) {
               if (!context.mounted) return;
@@ -133,17 +151,17 @@ class SettingsPage extends ConsumerWidget {
         ),
         SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('نمایش تاریخ میلادی'),
-            subtitle: const Text('ماه مالی همچنان بر اساس تقویم شمسیه'),
+            title: const AppText('نمایش تاریخ میلادی'),
+            subtitle: const AppText('ماه مالی همچنان بر اساس تقویم شمسیه'),
             value: s.gregorian,
             onChanged: (v) => n.update(s.copyWith(gregorian: v))),
-        const Text('واحد پول'),
+        const AppText('واحد پول'),
         const SizedBox(height: 8),
         SegmentedButton<Unit>(
           showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: Unit.toman, label: Text('تومان')),
-            ButtonSegment(value: Unit.rial, label: Text('ریال')),
+            ButtonSegment(value: Unit.toman, label: AppText('تومان')),
+            ButtonSegment(value: Unit.rial, label: AppText('ریال')),
           ],
           selected: {s.unit},
           onSelectionChanged: (v) => n.update(s.copyWith(unit: v.first)),
@@ -151,37 +169,52 @@ class SettingsPage extends ConsumerWidget {
         const SizedBox(height: 20),
         DropdownButtonFormField<int>(
           initialValue: s.startDay,
-          decoration: const InputDecoration(labelText: 'روز شروع ماه مالی'),
+          decoration:
+              InputDecoration(labelText: tr(context, 'روز شروع ماه مالی')),
           items: [
             for (var d = 1; d <= 31; d++)
-              DropdownMenuItem(value: d, child: Text('$d'))
+              DropdownMenuItem(value: d, child: AppText('$d'))
           ],
           onChanged: (v) {
             if (v == null) return;
             n.update(s.copyWith(startDay: v));
-            ref.read(monthProvider.notifier).state = currentAnchor(v);
+            ref.read(monthProvider.notifier).state =
+                calendarAnchor(v, gregorian: s.language == 'en');
           },
         ),
         const SizedBox(height: 20),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('همگام‌سازی خودکار پیامک‌ها'),
-          subtitle: const Text(
+          title: const AppText('همگام‌سازی خودکار پیامک‌ها'),
+          subtitle: const AppText(
             'خواندن خودکار پیامک‌های بانکی و ثبت تراکنش‌ها با تاریخ دقیق',
             style: TextStyle(fontSize: 12, color: BColors.primary),
           ),
           value: s.autoSmsSync,
-          onChanged: (v) => n.update(s.copyWith(autoSmsSync: v)),
+          onChanged: (v) async {
+            if (v) {
+              final result = await ref
+                  .read(smsSyncServiceProvider)
+                  .sync(requestPermission: true);
+              if (!context.mounted) return;
+              if (!result.success) {
+                _msg(context, result.message ?? 'خطا در دریافت پیامک‌ها');
+                return;
+              }
+              ref.bump();
+            }
+            await n.update(ref.read(settingsProvider).copyWith(autoSmsSync: v));
+          },
         ),
         const SizedBox(height: 20),
         Row(children: [
           const Expanded(
-              child: Text('حساب‌ها',
+              child: AppText('حساب‌ها',
                   style: TextStyle(fontWeight: FontWeight.w700))),
           TextButton.icon(
               onPressed: () => _accountSheet(context, ref),
               icon: const Icon(Icons.add),
-              label: const Text('افزودن')),
+              label: const AppText('افزودن')),
         ]),
         for (final a in accounts)
           Padding(
@@ -192,20 +225,20 @@ class SettingsPage extends ConsumerWidget {
               child: ListTile(
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
-                title: Text(a.name),
+                title: AppText(a.name),
                 trailing: MoneyText(bal[a.id] ?? 0, s.unit, size: 14),
                 onTap: () => _accountSheet(context, ref, existing: a),
               ),
             ),
           ),
         const SizedBox(height: 28),
-        const Text('پشتیبان‌گیری',
+        const AppText('پشتیبان‌گیری',
             style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: () => _export(context, ref),
           icon: const Icon(Icons.upload),
-          label: const Text('پشتیبان رمزگذاری‌شده'),
+          label: const AppText('پشتیبان رمزگذاری‌شده'),
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
@@ -213,11 +246,11 @@ class SettingsPage extends ConsumerWidget {
               OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: () => _import(context, ref),
           icon: const Icon(Icons.download),
-          label: const Text('بازیابی از فایل'),
+          label: const AppText('بازیابی از فایل'),
         ),
         const SizedBox(height: 28),
         const Center(
-          child: Text('باگت نسخه 0.4.0 • ساخته‌شده با ❤️ توسط Camros',
+          child: AppText('powered by camros',
               style: TextStyle(fontSize: 12, color: BColors.secondary)),
         ),
       ]),
@@ -240,22 +273,22 @@ Future<void> _profiles(BuildContext context, WidgetRef ref) async {
       builder: (context) => OwnedControllers(
           controllers: [name],
           child: AlertDialog(
-              title: const Text('کدوم حساب؟'),
+              title: const AppText('کدوم حساب؟'),
               content: SizedBox(
                   width: 350,
                   child: SingleChildScrollView(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                     for (final entry in profiles.entries)
                       ListTile(
-                          title: Text(entry.value),
+                          title: AppText(entry.value),
                           selected:
                               entry.key == ref.read(activeProfileProvider),
                           onTap: () => Navigator.pop(context, entry.key)),
                     const Divider(),
                     TextField(
                         controller: name,
-                        decoration:
-                            const InputDecoration(labelText: 'اسم حساب جدید')),
+                        decoration: InputDecoration(
+                            labelText: tr(context, 'اسم حساب جدید'))),
                   ]))),
               actions: [
                 TextButton(
@@ -267,7 +300,7 @@ Future<void> _profiles(BuildContext context, WidgetRef ref) async {
                           .write(key: 'profiles', value: jsonEncode(profiles));
                       if (context.mounted) Navigator.pop(context, id);
                     },
-                    child: const Text('حساب بساز'))
+                    child: const AppText('حساب بساز'))
               ])));
 
   if (selected != null && context.mounted) {
@@ -295,24 +328,25 @@ Future<void> _accountSheet(BuildContext context, WidgetRef ref,
                   24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
               child: SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(existing == null ? 'حساب جدید' : 'ویرایش حساب',
+                AppText(existing == null ? 'حساب جدید' : 'ویرایش حساب',
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                     initialValue: kind,
-                    decoration: const InputDecoration(labelText: 'نوع حساب'),
+                    decoration:
+                        InputDecoration(labelText: tr(context, 'نوع حساب')),
                     items: const [
-                      DropdownMenuItem(value: 'bank', child: Text('بانک')),
-                      DropdownMenuItem(value: 'card', child: Text('کارت')),
-                      DropdownMenuItem(value: 'cash', child: Text('پول نقد'))
+                      DropdownMenuItem(value: 'bank', child: AppText('بانک')),
+                      DropdownMenuItem(value: 'card', child: AppText('کارت')),
+                      DropdownMenuItem(value: 'cash', child: AppText('پول نقد'))
                     ],
                     onChanged: (v) => set(() => kind = v!)),
                 const SizedBox(height: 12),
                 TextField(
                     controller: name,
-                    decoration: const InputDecoration(
-                        hintText: 'نام حساب (مثلاً کارت اصلی)')),
+                    decoration: InputDecoration(
+                        hintText: tr(context, 'نام حساب (مثلاً کارت اصلی)'))),
                 const SizedBox(height: 10),
                 TextField(
                   controller: init,
@@ -320,15 +354,16 @@ Future<void> _accountSheet(BuildContext context, WidgetRef ref,
                   textDirection: TextDirection.ltr,
                   inputFormatters: [ThousandsFormatter()],
                   decoration: InputDecoration(
-                      hintText: 'موجودی اولیه', suffixText: unitLabel(unit)),
+                      hintText: tr(context, 'موجودی اولیه'),
+                      suffixText: tr(context, unitLabel(unit))),
                 ),
                 const SizedBox(height: 10),
                 Row(children: [
                   Expanded(
                     child: TextField(
                       controller: bank,
-                      decoration: const InputDecoration(
-                          hintText: 'نام بانک (مثلاً ملت)'),
+                      decoration: InputDecoration(
+                          hintText: tr(context, 'نام بانک (مثلاً ملت)')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -338,8 +373,8 @@ Future<void> _accountSheet(BuildContext context, WidgetRef ref,
                       controller: cardSuffix,
                       keyboardType: TextInputType.number,
                       maxLength: 4,
-                      decoration: const InputDecoration(
-                        hintText: '۴ رقم کارت',
+                      decoration: InputDecoration(
+                        hintText: tr(context, '۴ رقم کارت'),
                         counterText: '',
                       ),
                     ),
@@ -367,7 +402,8 @@ Future<void> _accountSheet(BuildContext context, WidgetRef ref,
                             !RegExp(r'^[0-9۰-۹٠-٩]{4}$')
                                 .hasMatch(cardSuffix.text)) {
                           ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                              content: Text('۴ رقم آخر کارت رو درست وارد کن')));
+                              content:
+                                  AppText('۴ رقم آخر کارت رو درست وارد کن')));
                           return;
                         }
                         await ref.repo.upsertAccount(Account(
@@ -385,7 +421,7 @@ Future<void> _accountSheet(BuildContext context, WidgetRef ref,
                         ref.bump();
                         if (ctx.mounted) Navigator.pop(ctx);
                       },
-                      child: const Text('ذخیره'),
+                      child: const AppText('ذخیره'),
                     ),
                   ),
                 ]),

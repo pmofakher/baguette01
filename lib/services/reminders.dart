@@ -40,23 +40,25 @@ class Reminders {
         true;
   }
 
-  static Future<void> schedule(String key, String title, DateTime date) async {
+  static Future<void> schedule(String key, String title, DateTime date,
+      {String language = 'fa'}) async {
     await initialize();
     await plugin.cancel(id(key));
     if (!date.isAfter(DateTime.now())) return;
     final android = plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     final exact = await android?.canScheduleExactNotifications() ?? false;
-    await plugin.zonedSchedule(id(key), 'وقتشه', title,
-        tz.TZDateTime.from(date.toUtc(), tz.UTC), details,
+    await plugin.zonedSchedule(id(key), language == 'en' ? 'Reminder' : 'وقتشه',
+        title, tz.TZDateTime.from(date.toUtc(), tz.UTC), details,
         payload: key,
         androidScheduleMode: exact
             ? AndroidScheduleMode.exactAllowWhileIdle
             : AndroidScheduleMode.inexactAllowWhileIdle);
   }
 
-  static Future<void> reconcile(String profile,
-      Map<String, ({String title, DateTime date})> desired) async {
+  static Future<void> reconcile(
+      String profile, Map<String, ({String title, DateTime date})> desired,
+      {String language = 'fa'}) async {
     await initialize();
     for (final item in await plugin.pendingNotificationRequests()) {
       final key = item.payload;
@@ -67,7 +69,8 @@ class Reminders {
       }
     }
     for (final item in desired.entries) {
-      await schedule(item.key, item.value.title, item.value.date);
+      await schedule(item.key, item.value.title, item.value.date,
+          language: language);
     }
   }
 

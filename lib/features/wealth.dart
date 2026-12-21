@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -22,11 +23,11 @@ class WealthPage extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('دارایی و بدهی'),
+          title: const AppText('دارایی و بدهی'),
           bottom: const TabBar(tabs: [
-            Tab(text: 'سرمایه‌ها'),
-            Tab(text: 'بدهکاری'),
-            Tab(text: 'طلبکاری')
+            Tab(child: AppText('سرمایه‌ها')),
+            Tab(child: AppText('بدهکاری')),
+            Tab(child: AppText('طلبکاری'))
           ]),
         ),
         body: Column(children: [
@@ -37,7 +38,7 @@ class WealthPage extends ConsumerWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('دارایی خالص',
+                    const AppText('دارایی خالص',
                         style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     Center(
@@ -45,7 +46,7 @@ class WealthPage extends ConsumerWidget {
                             size: 26, sign: true)),
                     if (nw != null) ...[
                       const SizedBox(height: 10),
-                      Text(
+                      AppText(
                         'حساب‌ها ${money(nw.accounts, unit)} + سرمایه‌ها ${money(nw.assets, unit)} + طلب ${money(nw.credits, unit)} − بدهی ${money(nw.debts, unit)}',
                         style: const TextStyle(
                             fontSize: 12, color: BColors.primary),
@@ -107,8 +108,8 @@ class _AssetsTab extends ConsumerWidget {
                           child: ListTile(
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
-                            title: Text(a.name),
-                            subtitle: Text(
+                            title: AppText(a.name),
+                            subtitle: AppText(
                                 a.instrument.isEmpty
                                     ? a.group.label
                                     : '${a.quantity} ${a.instrument == 'usd' ? 'دلار' : 'گرم طلای ۱۸ عیار'}${quotes[a.instrument] == null ? ' · ارزش ثبت‌شده' : quotes[a.instrument]!.stale ? ' · نرخ قدیمی' : ''}',
@@ -148,24 +149,25 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
             24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(existing == null ? 'سرمایه جدید' : 'ویرایش سرمایه',
+          AppText(existing == null ? 'سرمایه جدید' : 'ویرایش سرمایه',
               style:
                   const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
           TextField(
               controller: name,
-              decoration:
-                  const InputDecoration(hintText: 'نام (مثلاً ۲۵ گرم طلا)')),
+              decoration: InputDecoration(
+                  hintText: tr(context, 'نام (مثلاً ۲۵ گرم طلا)'))),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
               initialValue: instrument,
-              decoration: const InputDecoration(labelText: 'قیمت‌گذاری'),
+              decoration: InputDecoration(labelText: tr(context, 'قیمت‌گذاری')),
               items: const [
-                DropdownMenuItem(value: '', child: Text('ارزش دستی')),
+                DropdownMenuItem(value: '', child: AppText('ارزش دستی')),
                 DropdownMenuItem(
-                    value: 'usd', child: Text('دلار با نرخ بازار')),
+                    value: 'usd', child: AppText('دلار با نرخ بازار')),
                 DropdownMenuItem(
-                    value: 'gold-18k', child: Text('طلای ۱۸ عیار با نرخ بازار'))
+                    value: 'gold-18k',
+                    child: AppText('طلای ۱۸ عیار با نرخ بازار'))
               ],
               onChanged: (v) => set(() {
                     instrument = v!;
@@ -179,9 +181,11 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                    labelText: instrument == 'usd'
-                        ? 'چند دلار داری؟'
-                        : 'چند گرم طلا داری؟')),
+                    labelText: tr(
+                        context,
+                        instrument == 'usd'
+                            ? 'چند دلار داری؟'
+                            : 'چند گرم طلا داری؟'))),
           ],
           const SizedBox(height: 12),
           TextField(
@@ -193,13 +197,13 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
                 hintText: instrument.isEmpty
                     ? 'ارزش کل'
                     : 'ارزش ثبت‌شده برای زمان قطع اینترنت',
-                suffixText: unitLabel(unit)),
+                suffixText: tr(context, unitLabel(unit))),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
             for (final g in AssetGroup.values)
               ChoiceChip(
-                  label: Text(g.label),
+                  label: AppText(g.label),
                   selected: group == g,
                   onSelected: (_) => set(() => group = g)),
           ]),
@@ -209,7 +213,7 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
               if (name.text.trim().isEmpty) return;
               if (instrument.isNotEmpty && parseQuantity(quantity.text) <= 0) {
                 ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                    content: Text('مقدار دلار یا وزن طلا رو وارد کن')));
+                    content: AppText('مقدار دلار یا وزن طلا رو وارد کن')));
                 return;
               }
               final quote = ref.read(marketProvider).valueOrNull?[instrument];
@@ -218,7 +222,7 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
                   : fromDisplay(parseAmount(amount.text), unit);
               if (value <= 0) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('ارزش دارایی رو وارد کن')));
+                    const SnackBar(content: AppText('ارزش دارایی رو وارد کن')));
                 return;
               }
               await ref.repo.upsertAsset(Asset(
@@ -232,7 +236,7 @@ Future<void> _assetSheet(BuildContext context, WidgetRef ref,
               ref.bump();
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('ذخیره'),
+            child: const AppText('ذخیره'),
           ),
         ])),
       ),
@@ -284,8 +288,8 @@ class _DebtsTab extends ConsumerWidget {
                           child: ListTile(
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
-                            title: Text(d.person),
-                            subtitle: Text(
+                            title: AppText(d.person),
+                            subtitle: AppText(
                               [
                                 if (d.reason.isNotEmpty) d.reason,
                                 if (d.dueAt != null)
@@ -331,7 +335,7 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
             24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(isDebt ? 'بدهی' : 'طلب',
+            AppText(isDebt ? 'بدهی' : 'طلب',
                 style:
                     const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 14),
@@ -347,7 +351,8 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
               decoration: InputDecoration(
-                  hintText: 'مبلغ کل', suffixText: unitLabel(unit)),
+                  hintText: tr(context, 'مبلغ کل'),
+                  suffixText: tr(context, unitLabel(unit))),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -356,18 +361,20 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
               textDirection: TextDirection.ltr,
               inputFormatters: [ThousandsFormatter()],
               decoration: InputDecoration(
-                  hintText: 'تا الان تسویه شده', suffixText: unitLabel(unit)),
+                  hintText: tr(context, 'تا الان تسویه شده'),
+                  suffixText: tr(context, unitLabel(unit))),
             ),
             const SizedBox(height: 10),
             TextField(
                 controller: reason,
-                decoration: const InputDecoration(hintText: 'بابت (اختیاری)')),
+                decoration:
+                    InputDecoration(hintText: tr(context, 'بابت (اختیاری)'))),
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.event),
-                  label: Text(due == null
+                  label: AppText(due == null
                       ? 'سررسید (اختیاری)'
                       : '${displayDate(due!, ref.read(settingsProvider).gregorian)} ${hm(due!)}'),
                   onPressed: () async {
@@ -419,7 +426,7 @@ Future<void> _debtSheet(BuildContext context, WidgetRef ref, DebtDir dir,
                 ref.bump();
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('ذخیره'),
+              child: const AppText('ذخیره'),
             ),
           ]),
         ),

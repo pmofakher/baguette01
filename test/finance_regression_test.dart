@@ -25,6 +25,10 @@ void main() {
     db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
     await createBaguetteSchema(db, 4);
     repo = Repo(db);
+    await repo.upsertAccount(
+        const Account(id: 'test-bank-one', name: 'Test bank one'));
+    await repo.upsertAccount(
+        const Account(id: 'test-bank-two', name: 'Test bank two'));
   });
   tearDown(() async => db.close());
 

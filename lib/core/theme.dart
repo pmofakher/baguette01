@@ -2,22 +2,22 @@ import 'package:flutter/material.dart';
 
 /// رنگ‌ها مستقیم از فیگما (Colors daymode + صفحه‌ها)
 class BColors {
-  static const primary = Color(0xFF386E68);
-  static const primaryDark = Color(0xFF173C39);
-  static const secondary = Color(0xFF667C78);
+  static const primary = Color(0xFF545F71);
+  static const primaryDark = Color(0xFF40506A);
+  static const secondary = Color(0xFF9BA5B7);
   static const tertiary = Color(0xBFFFFFFF);
-  static const annotation = Color(0xFFD8AE63);
+  static const annotation = Color(0xFFF6CA56);
   static const incomeCard = Color(0xFFB0F5D2);
   static const expenseCard = Color(0xFFFFC7C7);
   static const incomeRow = Color(0x404DD44D);
   static const expenseRow = Color(0x40FF4B4B);
   static const quoteBg = Color(0xFFFAFAFA);
-  static const recentBg = Color(0xFFEAF2EB);
-  static const balanceBg = Color(0xFFDCEEE8);
-  static const fabPanel = Color(0xFFE5EEE9);
+  static const recentBg = Color(0xFFFFF9CD);
+  static const balanceBg = Color(0xFFFFE8A6);
+  static const fabPanel = Color(0xFFFFEECF);
   static const incomeText = Color(0xFF2E7D4F);
   static const expenseText = Color(0xFFC62828);
-  static const splashBg = Color(0xFFF1F5EF);
+  static const splashBg = Color(0xFFFBEFE0);
 }
 
 const kFont = 'Vazirmatn';
@@ -50,7 +50,8 @@ ThemeData buildTheme() {
         )
         .apply(
             fontFamily: kFont,
-            bodyColor: BColors.primaryDark, displayColor: BColors.primaryDark),
+            bodyColor: BColors.primaryDark,
+            displayColor: BColors.primaryDark),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xBFFFFFFF),
       foregroundColor: BColors.primaryDark,
@@ -59,7 +60,7 @@ ThemeData buildTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: const Color(0xD9FFFFFF),
-      indicatorColor: const Color(0xFFD4E7DC),
+      indicatorColor: const Color(0xFFFFE3A0),
       surfaceTintColor: Colors.transparent,
       labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 12, fontFamily: kFont)),

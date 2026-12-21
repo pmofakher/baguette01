@@ -49,6 +49,7 @@ class Repo {
       onboarded: m['onboarded'] == '1',
       autoSmsSync: m['auto_sms_sync'] != '0',
       gregorian: m['gregorian'] == '1',
+      language: m['language'] == 'en' ? 'en' : 'fa',
     );
   }
 
@@ -61,6 +62,7 @@ class Repo {
       'onboarded': s.onboarded ? '1' : '0',
       'auto_sms_sync': s.autoSmsSync ? '1' : '0',
       'gregorian': s.gregorian ? '1' : '0',
+      'language': s.language,
     };
     kv.forEach((k, v) => b.insert('settings', {'key': k, 'value': v},
         conflictAlgorithm: ConflictAlgorithm.replace));
@@ -136,7 +138,10 @@ AND occurred_at>=? AND occurred_at<?''',
 
   // ---------- accounts ----------
   Future<List<Account>> accounts() async =>
-      (await db.query('accounts', where: 'deleted = 0', orderBy: 'rowid'))
+      (await db.rawQuery('''SELECT a.* FROM accounts a WHERE a.deleted=0
+        ORDER BY CAST(COALESCE((SELECT value FROM settings WHERE key='sms-count-' || a.id), '0') AS INTEGER) DESC,
+          (SELECT COUNT(*) FROM imported_sms s JOIN transactions t ON t.id=s.txn_id
+          WHERE t.account_id=a.id) DESC, a.rowid'''))
           .map(Account.fromJson)
           .toList();
   Future<void> upsertAccount(Account a) => _upsert('accounts', a.toJson());

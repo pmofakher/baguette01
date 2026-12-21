@@ -15,20 +15,31 @@ const budgetCadences = {
   'yearly': 'سالانه'
 };
 
-DateTimeRange budgetPeriod(DateTime date, String cadence, int startDay) {
+DateTimeRange budgetPeriod(DateTime date, String cadence, int startDay,
+    {bool gregorian = false}) {
   final day = DateTime(date.year, date.month, date.day);
   if (cadence == 'daily') {
     return DateTimeRange(start: day, end: day.add(const Duration(days: 1)));
   }
   if (cadence == 'weekly') {
-    final start = day.subtract(Duration(days: (day.weekday + 1) % 7));
+    final start = day.subtract(
+        Duration(days: gregorian ? day.weekday - 1 : (day.weekday + 1) % 7));
     return DateTimeRange(start: start, end: start.add(const Duration(days: 7)));
   }
   final j = Jalali.fromDateTime(date);
   if (cadence == 'yearly') {
+    if (gregorian) {
+      return DateTimeRange(
+          start: DateTime(date.year), end: DateTime(date.year + 1));
+    }
     return DateTimeRange(
         start: Jalali(j.year, 1, 1).toDateTime(),
         end: Jalali(j.year + 1, 1, 1).toDateTime());
+  }
+  if (gregorian) {
+    return calendarPeriod(
+        calendarAnchor(startDay, gregorian: true, now: date), startDay,
+        gregorian: true);
   }
   var anchor = Jalali(j.year, j.month, 1);
   if (j.day < startDay.clamp(1, j.monthLength)) anchor = addMonths(anchor, -1);
@@ -53,6 +64,7 @@ final budgetsProvider =
   ref.watch(versionProvider);
   final repo = ref.watch(repoProvider);
   final startDay = ref.watch(settingsProvider).startDay;
+  final gregorian = ref.watch(settingsProvider).language == 'en';
   final selected = ref.watch(periodProvider);
   final now = DateTime.now();
   final date = !now.isBefore(selected.start) && now.isBefore(selected.end)
@@ -63,10 +75,11 @@ final budgetsProvider =
   final result = <CategoryBudget>[];
   final history = <Map<String, int>>[];
   var historyDays = 0;
-  final anchor = Jalali.fromDateTime(selected.start);
+  final anchor = ref.watch(monthProvider);
   for (var i = 1; i <= 3; i++) {
-    final range =
-        periodOf(addMonths(Jalali(anchor.year, anchor.month, 1), -i), startDay);
+    final range = calendarPeriod(
+        shiftCalendarMonth(anchor, -i, gregorian: gregorian), startDay,
+        gregorian: gregorian);
     history.add(await repo.categorySpend(range.start, range.end));
     historyDays += range.end.difference(range.start).inDays;
   }
@@ -75,7 +88,7 @@ final budgetsProvider =
         rules.where((r) => r['category_id'] == category.id).firstOrNull;
     final cadence = rule?['cadence'] as String? ?? 'monthly';
     final rollover = rule?['rollover'] == 1;
-    final period = budgetPeriod(date, cadence, startDay);
+    final period = budgetPeriod(date, cadence, startDay, gregorian: gregorian);
     final spent =
         (await repo.categorySpend(period.start, period.end))[category.id] ?? 0;
     var carried = 0;
@@ -83,7 +96,8 @@ final budgetsProvider =
       var previous = budgetPeriod(
           DateTime.fromMillisecondsSinceEpoch(rule['starts_at'] as int),
           cadence,
-          startDay);
+          startDay,
+          gregorian: gregorian);
       while (previous.end.isBefore(period.end) &&
           !previous.start.isAfter(period.start)) {
         final expense = (await repo.categorySpend(
@@ -91,7 +105,8 @@ final budgetsProvider =
             0;
         carried = max(0, carried + category.budget - expense);
         previous = budgetPeriod(
-            previous.end.add(const Duration(hours: 1)), cadence, startDay);
+            previous.end.add(const Duration(hours: 1)), cadence, startDay,
+            gregorian: gregorian);
       }
     }
     final historic =
@@ -111,8 +126,9 @@ final budgetsProvider =
 });
 
 Future<void> saveBudget(Repo repo, Category category, int amount,
-    String cadence, bool rollover, DateTime date, int startDay) async {
-  final period = budgetPeriod(date, cadence, startDay);
+    String cadence, bool rollover, DateTime date, int startDay,
+    {bool gregorian = false}) async {
+  final period = budgetPeriod(date, cadence, startDay, gregorian: gregorian);
   await repo.db.transaction((tx) async {
     await tx.update('categories',
         {'budget': amount, 'updated_at': DateTime.now().millisecondsSinceEpoch},

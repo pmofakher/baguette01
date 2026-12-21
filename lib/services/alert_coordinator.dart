@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/plans.dart';
 import '../state/providers.dart';
 import '../core/format.dart';
+import '../core/localization.dart';
 import 'reminders.dart';
 
 final alertsProvider = FutureProvider<void>((ref) async {
@@ -12,7 +13,11 @@ final alertsProvider = FutureProvider<void>((ref) async {
   final repo = ref.watch(repoProvider);
   final profile = ref.watch(activeProfileProvider);
   final day = ref.watch(settingsProvider).startDay;
-  final period = periodOf(currentAnchor(day), day);
+  final language = ref.watch(settingsProvider).language;
+  String text(String value) => translate(value, language: language);
+  final period = calendarPeriod(
+      calendarAnchor(day, gregorian: language == 'en'), day,
+      gregorian: language == 'en');
   final budgets = ref.watch(isCurrentPeriodProvider)
       ? await ref.watch(budgetsProvider.future)
       : <CategoryBudget>[];
@@ -28,8 +33,8 @@ final alertsProvider = FutureProvider<void>((ref) async {
     if (exists.isNotEmpty) continue;
     await Reminders.show(
         '$profile-$key',
-        level == 100 ? 'بودجه تموم شد' : 'بودجه رو به تموم شدنه',
-        '${budget.category.name} به $level٪ بودجه رسیده');
+        text(level == 100 ? 'بودجه تموم شد' : 'بودجه رو به تموم شدنه'),
+        text('${budget.category.name} به $level٪ بودجه رسیده'));
     await repo.db.insert('settings', {'key': key, 'value': '1'},
         conflictAlgorithm: ConflictAlgorithm.ignore);
   }
@@ -44,12 +49,12 @@ final alertsProvider = FutureProvider<void>((ref) async {
   for (final debt in await repo.debts(DebtDir.debt)) {
     if (debt.dueAt != null && debt.remaining > 0) {
       desired['$profile-debt-${debt.id}'] =
-          (title: 'بدهی ${debt.person}', date: debt.dueAt!);
+          (title: text('بدهی ${debt.person}'), date: debt.dueAt!);
     }
   }
   desired['$profile-recap'] = (
-    title: 'وقت مرور خرج‌های ماهه. کدوم خرج‌ها مورد تأییدتن؟',
+    title: text('وقت مرور خرج‌های ماهه. کدوم خرج‌ها مورد تأییدتن؟'),
     date: period.end.subtract(const Duration(hours: 12))
   );
-  await Reminders.reconcile(profile, desired);
+  await Reminders.reconcile(profile, desired, language: language);
 });

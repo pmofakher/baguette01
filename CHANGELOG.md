@@ -2,6 +2,24 @@
 
 ---
 
+## [0.4.4] - 2026-12-21
+
+### فارسی
+- بازچینی خانه و گزارش‌ها، انتخاب ماه و سال و تب‌های درآمد و مخارج در تراکنش‌ها.
+- بودجه‌های جمع‌وجور با فیلتر دوره، انتخاب کشویی دسته و نمایش دسته‌های فعال کاربر.
+- ورود چهارخانه‌ای رمز با تأیید خودکار و بازگشت رنگ‌های کرمی و زرد.
+- زبان انگلیسی همراه با چیدمان چپ‌چین، تقویم میلادی و گزارش PDF انگلیسی.
+- خواندن صفحه‌بندی‌شدهٔ پیامک‌ها، تشخیص و مرتب‌سازی حساب‌های بانکی و همگام‌سازی هنگام بازبودن برنامه و بازگشت به آن. عملکرد روی گوشی شیائومی هنوز با دستگاه واقعی تأیید نشده است.
+- حفظ تقویم برنامه‌های تکرارشوندهٔ قبلی در مهاجرت دیتابیس و نمایش powered by camros.
+
+### English
+- Reorganize Home and Reports, add month/year selection and income/expense transaction tabs.
+- Compact budget rows with cadence filters, a collapsed category selector and user-selected categories.
+- Four-cell PIN entry with automatic submission and the restored cream/yellow palette.
+- English interface, left-to-right layout, Gregorian calendar and English PDF reports.
+- Paginated SMS reading, automatic bank account discovery and ranking, and foreground/resume sync. Physical Xiaomi device verification remains pending.
+- Preserve existing recurring-plan calendars during database migration and update the Camros credit.
+
 ## [0.4.3] - 2026-12-12
 
 - گیت‌هاب اکشن پیش از انتشار، امضای APK را با نسخهٔ ۰٫۴٫۰ مقایسه می‌کند. برای مهاجرت از ۰٫۳٫۴، ابتدا از تنظیمات همان نسخه پشتیبان JSON بگیرید. بعد از نصب ۰٫۴٫۲ پشتیبان را بازیابی کنید.

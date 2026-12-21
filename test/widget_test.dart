@@ -16,33 +16,45 @@ import 'package:baguette/core/security.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 void main() {
-  testWidgets('closing the PIN dialog keeps controllers valid through the transition', (tester) async {
+  testWidgets(
+      'closing the PIN dialog keeps controllers valid through the transition',
+      (tester) async {
     String? result;
-    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
-      onPressed: () async { result = await askSecret(context, title: 'رمز', pin: true, confirm: true); }, child: const Text('تنظیم رمز'))))));
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () async {
+                      result = await askSecret(context,
+                          title: 'رمز', pin: true, confirm: true);
+                    },
+                    child: const Text('تنظیم رمز'))))));
     await tester.tap(find.text('تنظیم رمز'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), '2468');
-    await tester.enterText(find.byType(TextField).at(1), '2468');
-    await tester.pump();
-    await tester.tap(find.text('ادامه'));
+    await tester.enterText(find.byType(TextField).at(4), '2468');
     await tester.pumpAndSettle();
     expect(result, '2468');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('locking and unlocking preserve the underlying navigator and draft', (tester) async {
+  testWidgets(
+      'locking and unlocking preserve the underlying navigator and draft',
+      (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     final navigator = GlobalKey<NavigatorState>();
     final draft = TextEditingController(text: 'draft');
-    await tester.pumpWidget(MaterialApp(navigatorKey: navigator,
-      builder: (context, child) => LockGate(child: child!), home: Scaffold(body: TextField(controller: draft))));
+    await tester.pumpWidget(MaterialApp(
+        navigatorKey: navigator,
+        builder: (context, child) => LockGate(child: child!),
+        home: Scaffold(body: TextField(controller: draft))));
     await tester.pumpAndSettle();
     final state = navigator.currentState;
-    FlutterSecureStorage.setMockInitialValues({'pin_record': '{"salt":"AA==","hash":"AA=="}'});
+    FlutterSecureStorage.setMockInitialValues(
+        {'pin_record': '{"salt":"AA==","hash":"AA=="}'});
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pumpAndSettle();
-    expect(find.text('باگت خودته، رمزش رو بزن'), findsOneWidget);
+    expect(find.text('Enter your PIN'), findsOneWidget);
     expect(navigator.currentState, same(state));
     await AppSecurity.disable();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -67,12 +79,12 @@ void main() {
             home: Directionality(
                 textDirection: TextDirection.rtl,
                 child: Scaffold(body: MonthPager())))));
-    expect(tester.getCenter(find.byTooltip('ماه قبل')).dx,
-        greaterThan(tester.getCenter(find.byTooltip('ماه بعد')).dx));
-    await tester.tap(find.byTooltip('ماه قبل'));
+    expect(tester.getCenter(find.byTooltip('Previous month')).dx,
+        greaterThan(tester.getCenter(find.byTooltip('Next month')).dx));
+    await tester.tap(find.byTooltip('Previous month'));
     await tester.pump();
     expect(container.read(monthProvider).month, addMonths(current, -1).month);
-    await tester.tap(find.byTooltip('ماه بعد'));
+    await tester.tap(find.byTooltip('Next month'));
     await tester.pump();
     expect(container.read(monthProvider).month, current.month);
   });
@@ -111,7 +123,7 @@ void main() {
                     textDirection: TextDirection.rtl,
                     child: Scaffold(body: HomePage()))))));
     await tester.pumpAndSettle();
-    expect(find.text('پول آزاد قابل خرج'), findsOneWidget);
+    expect(find.text('Available balance'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.drag(find.byType(ListView).first, const Offset(0, -1800));
     await tester.pumpAndSettle();

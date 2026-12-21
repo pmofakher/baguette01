@@ -1,7 +1,9 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/security.dart';
+import '../core/format.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
 import '../state/providers.dart';
@@ -30,13 +32,11 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Future<void> _load() async {
     final pinSet = await AppSecurity.enabled();
-    final categories =
-        (await ref.repo.allCategories()).where((c) => c.enabled).toList();
+    final categories = (await ref.repo.allCategories()).toList();
     if (mounted) {
       setState(() {
         _pinSet = pinSet;
         _categories = categories;
-        _selected.addAll(categories.map((c) => c.id));
       });
     }
   }
@@ -74,7 +74,23 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           body: SafeArea(
               child: ListView(padding: const EdgeInsets.all(24), children: [
         const SizedBox(height: 32),
-        Text(
+        if (_step == 0)
+          SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'fa', label: AppText('فارسی')),
+                ButtonSegment(value: 'en', label: AppText('English')),
+              ],
+              selected: {
+                ref.watch(settingsProvider).language
+              },
+              onSelectionChanged: (v) {
+                ref.read(settingsProvider.notifier).update(ref
+                    .read(settingsProvider)
+                    .copyWith(language: v.first, gregorian: v.first == 'en'));
+                ref.read(monthProvider.notifier).state =
+                    calendarAnchor(_day, gregorian: v.first == 'en');
+              }),
+        AppText(
             [
               'پولت رو بهتر بشناس',
               'دسته‌های خودت رو بچین',
@@ -92,38 +108,41 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                const Text(
+                const AppText(
                     'دخل و خرجت رو ثبت کن، برای پولت برنامه بچین و باگ ولخرجیت رو پیدا کن.'),
                 const SizedBox(height: 24),
                 TextField(
                     controller: _name,
-                    decoration:
-                        const InputDecoration(labelText: 'چی صدات کنیم؟')),
+                    decoration: InputDecoration(
+                        labelText: tr(context, 'چی صدات کنیم؟'))),
                 const SizedBox(height: 20),
                 DropdownButtonFormField<int>(
                     initialValue: _day,
-                    decoration: const InputDecoration(
-                        labelText: 'ماه مالیت از چه روزی شروع می‌شه؟'),
+                    decoration: InputDecoration(
+                        labelText:
+                            tr(context, 'ماه مالیت از چه روزی شروع می‌شه؟')),
                     items: List.generate(
                         31,
                         (i) => DropdownMenuItem(
-                            value: i + 1, child: Text('${i + 1} هر ماه شمسی'))),
+                            value: i + 1,
+                            child: AppText('${i + 1} هر ماه شمسی'))),
                     onChanged: (v) => setState(() => _day = v ?? 1)),
               ])),
         if (_step == 1) ...[
-          const Text(
-              'هر کدوم به کارت میاد نگه دار. بعداً هم می‌تونی عوضشون کنی.'),
+          const AppText(
+              'دسته‌هایی که استفاده می‌کنی انتخاب کن. بعداً هم می‌تونی عوضشون کنی.'),
           const SizedBox(height: 16),
           if (_categories == null)
             const Center(child: CircularProgressIndicator())
           else
             for (final kind in [TxnKind.expense, TxnKind.income]) ...[
-              Text(kind.label, style: Theme.of(context).textTheme.titleMedium),
+              AppText(kind.label,
+                  style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final c in _categories!.where((c) => c.kind == kind))
                   FilterChip(
-                      label: Text('${c.emoji} ${c.name}'),
+                      label: AppText('${c.emoji} ${c.name}'),
                       selected: _selected.contains(c.id),
                       onSelected: (yes) => setState(() {
                             yes ? _selected.add(c.id) : _selected.remove(c.id);
@@ -137,13 +156,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               child: Column(children: [
             const Icon(Icons.shield_outlined, size: 48),
             const SizedBox(height: 16),
-            const Text(
+            const AppText(
                 'داده‌های مالی روی گوشیت رمزگذاری می‌شن. یه رمز ۴ رقمی هم برای باز شدن برنامه بذار.'),
             const SizedBox(height: 20),
             OutlinedButton.icon(
                 icon: Icon(
                     _pinSet ? Icons.check_circle_outline : Icons.lock_outline),
-                label: Text(_pinSet ? 'رمز ثبت شد' : 'رمز ۴ رقمی بذار'),
+                label: AppText(_pinSet ? 'رمز ثبت شد' : 'رمز ۴ رقمی بذار'),
                 onPressed: () async {
                   final pin = await askSecret(context,
                       title: 'رمز ورودت رو بساز', pin: true, confirm: true);
@@ -152,7 +171,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   if (mounted) setState(() => _pinSet = true);
                 }),
           ])),
-        if (_error != null) Text(_error!),
+        if (_error != null) AppText(_error!),
         const SizedBox(height: 32),
         FilledButton(
             onPressed: _busy ||
@@ -167,7 +186,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                       _finish();
                     }
                   },
-            child: Text(_busy
+            child: AppText(_busy
                 ? 'دارم ذخیره می‌کنم…'
                 : _step < 2
                     ? 'ادامه'
@@ -175,6 +194,6 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         if (_step > 0)
           TextButton(
               onPressed: _busy ? null : () => setState(() => _step--),
-              child: const Text('برگرد')),
+              child: const AppText('برگرد')),
       ])));
 }

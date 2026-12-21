@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import '../core/format.dart';
 import '../core/theme.dart';
 import '../core/widgets.dart';
 import '../data/models.dart';
+import '../data/insights.dart';
 import '../services/report_export.dart';
 import '../state/providers.dart';
 import 'market_panel.dart';
@@ -42,7 +44,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       BTopBar(
           title: 'پولت کجا رفته؟',
           action: IconButton(
-              tooltip: 'خروجی PDF',
+              tooltip: tr(context, 'خروجی PDF'),
               onPressed: _exporting ? null : _export,
               icon: const Icon(Icons.picture_as_pdf_outlined))),
       const MonthPager(),
@@ -51,33 +53,34 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         SectionCard(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('تراز ماه', style: Theme.of(context).textTheme.titleMedium),
+          AppText('ماندهٔ انتقالی ماه قبل',
+              style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          if (totals != null) ...[
-            MoneyText(totals.balance, unit,
-                size: 32, weight: FontWeight.w800, sign: true),
-            Text('${unitLabel(unit)} بعد از دخل و خرج'),
-            const Divider(height: 28),
-            Text(
-                'درآمد ${money(totals.income, unit)} · خرج ${money(totals.expense, unit)}'),
-            if (previous != null && previous.expense > 0)
-              Text(
-                  '${((totals.expense / previous.expense - 1) * 100).abs().round()}٪ ${totals.expense >= previous.expense ? 'بیشتر' : 'کمتر'} از ماه قبل خرج کردی'),
-          ] else
-            const LinearProgressIndicator(),
-          Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
-                  icon: const Icon(Icons.fact_check_outlined),
-                  onPressed: () => context.push('/recap'),
-                  label: const Text('خرج‌های این ماه رو مرور کن'))),
+          ref.watch(openingBalanceProvider).when(
+              data: (value) =>
+                  MoneyText(value, unit, size: 28, weight: FontWeight.w700),
+              loading: () => const LinearProgressIndicator(),
+              error: (_, __) => const AppText('مانده دریافت نشد')),
+          const SizedBox(height: 12),
+          AppText(
+              'دارایی خالص ${money(ref.watch(netWorthProvider).valueOrNull?.total ?? 0, unit)} ${unitLabel(unit)}'),
+          if (totals != null && totals.income > 0)
+            AppText(
+                'نرخ پس‌انداز ماه ${(totals.balance / totals.income * 100).toStringAsFixed(1)}٪'),
+          if (previous != null && previous.expense > 0 && totals != null)
+            AppText(
+                '${((totals.expense / previous.expense - 1) * 100).abs().round()}٪ ${totals.expense >= previous.expense ? 'بیشتر' : 'کمتر'} از ماه قبل خرج کردی'),
+          TextButton.icon(
+              onPressed: () => context.push('/recap'),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const AppText('خرج‌های این ماه رو مرور کن')),
         ])),
         const SizedBox(height: 24),
         SegmentedButton<int>(
             segments: const [
-              ButtonSegment(value: 3, label: Text('۳ ماه')),
-              ButtonSegment(value: 6, label: Text('۶ ماه')),
-              ButtonSegment(value: 12, label: Text('یک سال'))
+              ButtonSegment(value: 3, label: AppText('۳ ماه')),
+              ButtonSegment(value: 6, label: AppText('۶ ماه')),
+              ButtonSegment(value: 12, label: AppText('یک سال'))
             ],
             selected: {
               months
@@ -89,7 +92,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
             loading: () => const LinearProgressIndicator(),
             error: (_, __) => TextButton(
                 onPressed: () => ref.invalidate(seriesProvider),
-                child: const Text('روند دریافت نشد، دوباره بگیر')),
+                child: const AppText('روند دریافت نشد، دوباره بگیر')),
             data: (points) => Column(children: [
                   _TrendChart('روند خرج', points, (p) => p.totals.expense,
                       BColors.expenseText, unit),
@@ -104,14 +107,15 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         SectionCard(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('اهمیت خرج‌ها', style: Theme.of(context).textTheme.titleMedium),
+          AppText('اهمیت خرج‌ها',
+              style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 16),
           for (final n in Necessity.values)
             Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: Column(children: [
                   Row(children: [
-                    Expanded(child: Text(n.label)),
+                    Expanded(child: AppText(n.label)),
                     MoneyText(necessity[n] ?? 0, unit, size: 16)
                   ]),
                   const SizedBox(height: 8),
@@ -124,14 +128,14 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                 ])),
         ])),
         const SizedBox(height: 24),
-        Text('سهم هر دسته', style: Theme.of(context).textTheme.titleLarge),
+        AppText('سهم هر دسته', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 12),
         NecessityFilterBar(
             selected: _filter, onChanged: (v) => setState(() => _filter = v)),
         const SizedBox(height: 16),
         spending.when(
             loading: () => const LinearProgressIndicator(),
-            error: (_, __) => const Text('اطلاعات دسته‌ها دریافت نشد'),
+            error: (_, __) => const AppText('اطلاعات دسته‌ها دریافت نشد'),
             data: (spend) {
               final entries = spend.entries.where((e) => e.value > 0).toList()
                 ..sort((a, b) => b.value.compareTo(a.value));
@@ -170,10 +174,10 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                           decoration: BoxDecoration(
                               color: palette[i % palette.length],
                               shape: BoxShape.circle)),
-                      title:
-                          Text(categories[entries[i].key]?.name ?? 'بدون دسته'),
+                      title: AppText(
+                          categories[entries[i].key]?.name ?? 'بدون دسته'),
                       subtitle:
-                          Text('${(entries[i].value / sum * 100).round()}٪'),
+                          AppText('${(entries[i].value / sum * 100).round()}٪'),
                       trailing: MoneyText(entries[i].value, unit, size: 16)),
               ]));
             }),
@@ -181,17 +185,17 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
         SectionCard(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('بزرگ‌ترین خرج‌های انتخابی و لذت',
+          AppText('بزرگ‌ترین خرج‌های انتخابی و لذت',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          if (optional.isEmpty) const Text('خرجی توی این دسته‌ها ثبت نکردی'),
+          if (optional.isEmpty) const AppText('خرجی توی این دسته‌ها ثبت نکردی'),
           for (final t in optional.take(5))
             ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(t.title.isEmpty
+                title: AppText(t.title.isEmpty
                     ? categories[t.categoryId]?.name ?? 'خرج'
                     : t.title),
-                subtitle: Text(t.necessity.label),
+                subtitle: AppText(t.necessity.label),
                 trailing: MoneyText(t.amount, unit),
                 onTap: () => context.push('/txn/${t.id}')),
         ])),
@@ -205,13 +209,19 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
     setState(() => _exporting = true);
     try {
       final period = ref.read(periodProvider);
-      await exportReport(ref.repo, period.start, period.end,
-          ref.read(settingsProvider).unit, monthLabel(ref.read(monthProvider)),
-          gregorian: ref.read(settingsProvider).gregorian);
+      await exportReport(
+          ref.repo,
+          period.start,
+          period.end,
+          ref.read(settingsProvider).unit,
+          calendarMonthLabel(ref.read(monthProvider),
+              gregorian: ref.read(settingsProvider).language == 'en'),
+          gregorian: ref.read(settingsProvider).gregorian,
+          language: ref.read(settingsProvider).language);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('خروجی ساخته نشد. دوباره امتحان کن')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: AppText('خروجی ساخته نشد. دوباره امتحان کن')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -230,8 +240,8 @@ class _TrendChart extends StatelessWidget {
   Widget build(BuildContext context) => SectionCard(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
-        Text('مبالغ به ${unitLabel(unit)}',
+        AppText(title, style: Theme.of(context).textTheme.titleMedium),
+        AppText('مبالغ به ${unitLabel(unit)}',
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 20),
         SingleChildScrollView(
@@ -261,7 +271,7 @@ class _TrendChart extends StatelessWidget {
                                 }
                                 return Padding(
                                     padding: const EdgeInsets.only(top: 8),
-                                    child: Text(points[index].label,
+                                    child: AppText(points[index].label,
                                         style: const TextStyle(fontSize: 11)));
                               }))),
                   barGroups: [

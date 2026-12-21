@@ -43,11 +43,13 @@ extension RefX on WidgetRef {
 }
 
 /// ماه انتخاب‌شده (اولین روز ماه شمسی)
-final monthProvider = StateProvider<Jalali>(
-    (ref) => currentAnchor(ref.read(settingsProvider).startDay));
+final monthProvider = StateProvider<Jalali>((ref) => calendarAnchor(
+    ref.read(settingsProvider).startDay,
+    gregorian: ref.read(settingsProvider).language == 'en'));
 
-final periodProvider = Provider<DateTimeRange>((ref) =>
-    periodOf(ref.watch(monthProvider), ref.watch(settingsProvider).startDay));
+final periodProvider = Provider<DateTimeRange>((ref) => calendarPeriod(
+    ref.watch(monthProvider), ref.watch(settingsProvider).startDay,
+    gregorian: ref.watch(settingsProvider).language == 'en'));
 
 final isCurrentPeriodProvider = Provider<bool>((ref) {
   final p = ref.watch(periodProvider);
@@ -115,7 +117,11 @@ final uncategorizedCountProvider = FutureProvider.autoDispose<int>((ref) {
 
 final recentTxnsProvider = FutureProvider.autoDispose<List<Txn>>((ref) {
   ref.watch(versionProvider);
-  return ref.watch(repoProvider).recent(3);
+  final period = ref.watch(periodProvider);
+  return ref
+      .watch(repoProvider)
+      .transactions(period.start, period.end)
+      .then((items) => items.take(3).toList());
 });
 
 final totalsProvider = FutureProvider.autoDispose<Totals>((ref) {
@@ -127,7 +133,11 @@ final totalsProvider = FutureProvider.autoDispose<Totals>((ref) {
 final prevTotalsProvider = FutureProvider.autoDispose<Totals>((ref) {
   ref.watch(versionProvider);
   final s = ref.watch(settingsProvider).startDay;
-  final p = periodOf(addMonths(ref.watch(monthProvider), -1), s);
+  final p = calendarPeriod(
+      shiftCalendarMonth(ref.watch(monthProvider), -1,
+          gregorian: ref.watch(settingsProvider).language == 'en'),
+      s,
+      gregorian: ref.watch(settingsProvider).language == 'en');
   return ref.watch(repoProvider).totals(p.start, p.end);
 });
 
@@ -171,14 +181,19 @@ final seriesProvider =
   final out = <SeriesPoint>[];
   final months = ref.watch(seriesLengthProvider);
   for (var i = months - 1; i >= 0; i--) {
-    final a = addMonths(anchor, -i);
-    final p = periodOf(a, s);
+    final a = shiftCalendarMonth(anchor, -i,
+        gregorian: ref.watch(settingsProvider).language == 'en');
+    final p = calendarPeriod(a, s,
+        gregorian: ref.watch(settingsProvider).language == 'en');
     final txns = await repo.transactions(p.start, p.end);
     final investment = txns
         .where((t) => t.investment && !t.ignored && t.kind == TxnKind.expense)
         .fold<int>(0, (a, t) => a + t.amount);
-    out.add(SeriesPoint(monthNames[a.month - 1],
-        await repo.totals(p.start, p.end), investment));
+    out.add(SeriesPoint(
+        calendarMonthLabel(a,
+            gregorian: ref.watch(settingsProvider).language == 'en'),
+        await repo.totals(p.start, p.end),
+        investment));
   }
   return out;
 });
@@ -207,7 +222,11 @@ final leaksProvider = FutureProvider.autoDispose<List<Leak>>((ref) async {
 
   final hist = <Map<String, int>>[];
   for (var i = 1; i <= 3; i++) {
-    final h = periodOf(addMonths(anchor, -i), s);
+    final h = calendarPeriod(
+        shiftCalendarMonth(anchor, -i,
+            gregorian: ref.watch(settingsProvider).language == 'en'),
+        s,
+        gregorian: ref.watch(settingsProvider).language == 'en');
     hist.add(await repo.categorySpend(h.start, h.end));
   }
   final leaks = <Leak>[];

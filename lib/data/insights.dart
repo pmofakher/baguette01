@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shamsi_date/shamsi_date.dart';
 import '../core/format.dart';
 import '../state/providers.dart';
 import 'models.dart';
@@ -39,8 +38,11 @@ final expectedExpenseProvider = FutureProvider.autoDispose<int>((ref) async {
   final day = ref.watch(settingsProvider).startDay;
   var total = 0;
   for (var i = 1; i <= 3; i++) {
-    final p =
-        periodOf(addMonths(Jalali(anchor.year, anchor.month, 1), -i), day);
+    final p = calendarPeriod(
+        shiftCalendarMonth(anchor, -i,
+            gregorian: ref.watch(settingsProvider).language == 'en'),
+        day,
+        gregorian: ref.watch(settingsProvider).language == 'en');
     total += (await repo.totals(p.start, p.end)).expense;
   }
   return total ~/ 3;

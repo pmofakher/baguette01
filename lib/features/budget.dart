@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import '../core/owned_controllers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,85 +8,98 @@ import '../core/theme.dart';
 import '../data/budgets.dart';
 import '../state/providers.dart';
 
-class BudgetPage extends ConsumerWidget {
+class BudgetPage extends ConsumerStatefulWidget {
   const BudgetPage({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BudgetPage> createState() => _BudgetPageState();
+}
+
+class _BudgetPageState extends ConsumerState<BudgetPage> {
+  String? _cadence;
+  @override
+  Widget build(BuildContext context) {
     final budgets = ref.watch(budgetsProvider);
     final unit = ref.watch(settingsProvider).unit;
     return Column(children: [
       const BTopBar(title: 'برای پولت برنامه بچین'),
       const MonthPager(),
+      SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Row(children: [
+            ChoiceChip(
+                label: const AppText('همه'),
+                selected: _cadence == null,
+                onSelected: (_) => setState(() => _cadence = null)),
+            for (final entry in budgetCadences.entries)
+              Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: ChoiceChip(
+                      label: AppText(entry.value),
+                      selected: _cadence == entry.key,
+                      onSelected: (_) => setState(() => _cadence = entry.key))),
+          ])),
+      const Padding(
+          padding: EdgeInsets.fromLTRB(24, 16, 24, 8),
+          child: Row(textDirection: TextDirection.ltr, children: [
+            Expanded(child: AppText('دسته', textAlign: TextAlign.center)),
+            Expanded(
+                child: AppText('بودجه تعیین‌شده', textAlign: TextAlign.center)),
+            Expanded(child: AppText('هزینه‌شده', textAlign: TextAlign.center)),
+          ])),
       Expanded(
           child: budgets.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => Center(
-            child: TextButton(
-                onPressed: () => ref.invalidate(budgetsProvider),
-                child: const Text('دوباره امتحان کن'))),
-        data: (items) => ListView.separated(
-            padding: const EdgeInsets.all(24),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 14),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return InkWell(
-                  borderRadius: BorderRadius.circular(24),
-                  onTap: () => _edit(context, ref, item),
-                  child: SectionCard(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Row(children: [
-                          Expanded(
-                              child: Text(
-                                  '${item.category.emoji} ${item.category.name}',
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium)),
-                          Text(budgetCadences[item.cadence] ?? 'ماهانه')
-                        ]),
-                        const SizedBox(height: 18),
-                        if (item.limit > 0) ...[
-                          MoneyText(item.remaining, unit,
-                              size: 24,
-                              weight: FontWeight.w800,
-                              color: item.remaining < 0
-                                  ? BColors.expenseText
-                                  : null),
-                          Text(
-                              '${unitLabel(unit)} ${item.remaining < 0 ? 'بیشتر خرج کردی' : 'مونده'}'),
-                          const SizedBox(height: 12),
-                          LinearProgressIndicator(
-                              value: item.ratio.clamp(0, 1),
-                              minHeight: 6,
-                              color: item.ratio >= .8
-                                  ? BColors.expenseText
-                                  : BColors.primary,
-                              borderRadius: BorderRadius.circular(6)),
-                          if (item.ratio >= .8)
-                            Padding(
-                                padding: const EdgeInsets.only(top: 10),
-                                child: Text(
-                                    item.ratio >= 1
-                                        ? 'بودجه تموم شد'
-                                        : 'داری به آخر بودجه می‌رسی',
-                                    style: const TextStyle(
-                                        color: BColors.expenseText))),
-                        ] else
-                          const Text('برای این دسته بودجه بذار'),
-                        const SizedBox(height: 12),
-                        Text(
-                            'خرج این دوره ${money(item.spent, unit)} ${unitLabel(unit)}'),
-                        if (item.carried > 0)
-                          Text(
-                              'از قبل مونده ${money(item.carried, unit)} ${unitLabel(unit)}'),
-                        Text(
-                            'پیشنهاد روزانه ${money(item.dailySuggestion, unit)} ${unitLabel(unit)}',
-                            style:
-                                const TextStyle(fontWeight: FontWeight.w600)),
-                      ])));
-            }),
-      ))
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (_, __) => Center(
+                  child: TextButton(
+                      onPressed: () => ref.invalidate(budgetsProvider),
+                      child: const AppText('دوباره امتحان کن'))),
+              data: (items) {
+                final visible = items
+                    .where((b) => _cadence == null || b.cadence == _cadence)
+                    .toList();
+                if (visible.isEmpty) {
+                  return const EmptyState('برای این دوره دسته‌ای وجود ندارد');
+                }
+                return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 110),
+                    itemCount: visible.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = visible[index];
+                      return InkWell(
+                          onTap: () => _edit(context, ref, item),
+                          borderRadius: BorderRadius.circular(16),
+                          child: SectionCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 12),
+                              child: Row(
+                                  textDirection: TextDirection.ltr,
+                                  children: [
+                                    Expanded(
+                                        child: AppText(
+                                            '${item.category.emoji} ${item.category.name}',
+                                            textAlign: TextAlign.center)),
+                                    Expanded(
+                                        child: Column(children: [
+                                      MoneyText(item.limit, unit, size: 16),
+                                      AppText(unitLabel(unit),
+                                          style: const TextStyle(fontSize: 10))
+                                    ])),
+                                    Expanded(
+                                        child: Column(children: [
+                                      MoneyText(item.spent, unit,
+                                          size: 16,
+                                          color: item.limit > 0 &&
+                                                  item.spent > item.limit
+                                              ? BColors.expenseText
+                                              : null),
+                                      AppText(unitLabel(unit),
+                                          style: const TextStyle(fontSize: 10))
+                                    ])),
+                                  ])));
+                    });
+              })),
     ]);
   }
 
@@ -102,7 +116,7 @@ class BudgetPage extends ConsumerWidget {
             controllers: [controller],
             child: StatefulBuilder(
                 builder: (context, set) => AlertDialog(
-                        title: Text('بودجه ${item.category.name}'),
+                        title: AppText('بودجه ${item.category.name}'),
                         content: SingleChildScrollView(
                             child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -112,26 +126,29 @@ class BudgetPage extends ConsumerWidget {
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [ThousandsFormatter()],
                                   decoration: InputDecoration(
-                                      labelText: 'مبلغ',
-                                      suffixText: unitLabel(settings.unit))),
+                                      labelText: tr(context, 'مبلغ'),
+                                      suffixText: tr(
+                                          context, unitLabel(settings.unit)))),
                               const SizedBox(height: 16),
                               DropdownButtonFormField<String>(
                                   initialValue: cadence,
                                   items: budgetCadences.entries
                                       .map((e) => DropdownMenuItem(
-                                          value: e.key, child: Text(e.value)))
+                                          value: e.key,
+                                          child: AppText(e.value)))
                                       .toList(),
                                   onChanged: (v) => set(() => cadence = v!)),
                               SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: const Text('باقی‌مونده بره دوره بعد'),
+                                  title:
+                                      const AppText('باقی‌مونده بره دوره بعد'),
                                   value: rollover,
                                   onChanged: (v) => set(() => rollover = v)),
                             ])),
                         actions: [
                           TextButton(
                               onPressed: () => Navigator.pop(context),
-                              child: const Text('بی‌خیال')),
+                              child: const AppText('بی‌خیال')),
                           FilledButton(
                               onPressed: () async {
                                 final now = DateTime.now();
@@ -148,11 +165,12 @@ class BudgetPage extends ConsumerWidget {
                                     cadence,
                                     rollover,
                                     date,
-                                    settings.startDay);
+                                    settings.startDay,
+                                    gregorian: settings.language == 'en');
                                 ref.bump();
                                 if (context.mounted) Navigator.pop(context);
                               },
-                              child: const Text('ذخیره'))
+                              child: const AppText('ذخیره'))
                         ]))));
   }
 }

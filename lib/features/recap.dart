@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/format.dart';
@@ -17,7 +18,7 @@ class RecapPage extends ConsumerWidget {
         .where((t) => t.kind == TxnKind.expense && !t.ignored && !t.investment)
         .toList();
     return Scaffold(
-        appBar: AppBar(title: const Text('این ماه چطور خرج کردی؟')),
+        appBar: AppBar(title: const AppText('این ماه چطور خرج کردی؟')),
         body: ListView(padding: const EdgeInsets.all(24), children: [
           const MonthPager(),
           const SizedBox(height: 16),
@@ -25,31 +26,33 @@ class RecapPage extends ConsumerWidget {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                Text('مرور ماه', style: Theme.of(context).textTheme.titleLarge),
+                AppText('مرور ماه',
+                    style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 16),
                 if (totals != null)
                   MoneyText(totals.expense, unit,
                       size: 32, weight: FontWeight.w800),
-                Text('${unitLabel(unit)} خرج کردی'),
+                AppText('${unitLabel(unit)} خرج کردی'),
                 if (expected != null && expected > 0 && totals != null)
-                  Text(
+                  AppText(
                       '${money((totals.expense - expected).abs(), unit)} ${unitLabel(unit)} ${totals.expense >= expected ? 'بیشتر' : 'کمتر'} از تخمین سه ماه قبل'),
                 if (expected == 0)
-                  const Text('برای تخمین، هنوز سابقهٔ کافی نداری'),
-                Text(
+                  const AppText('برای تخمین، هنوز سابقهٔ کافی نداری'),
+                AppText(
                     '${expenses.where((t) => t.approved).length} از ${expenses.length} خرج رو تأیید کردی'),
               ])),
           const SizedBox(height: 24),
-          const Text('خرج‌هایی که ازشون راضی هستی رو تیک بزن'),
+          const AppText('خرج‌هایی که ازشون راضی هستی رو تیک بزن'),
           const SizedBox(height: 16),
           for (final t in expenses)
             CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: t.approved,
-                title: Text(t.title.isEmpty
+                title: AppText(t.title.isEmpty
                     ? 'خرج ${displayDate(t.occurredAt, ref.read(settingsProvider).gregorian)}'
                     : t.title),
-                subtitle: Text('${money(t.amount, unit)} ${unitLabel(unit)}'),
+                subtitle:
+                    AppText('${money(t.amount, unit)} ${unitLabel(unit)}'),
                 onChanged: (v) async {
                   await ref.repo.upsertTxn(t.copyWith(approved: v));
                   ref.bump();

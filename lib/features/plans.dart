@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import '../core/owned_controllers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
     final period = ref.watch(periodProvider);
     final eventTotals = ref.watch(eventTotalsProvider).valueOrNull ?? {};
     return Scaffold(
-        appBar: AppBar(title: const Text('برنامه‌های مالی')),
+        appBar: AppBar(title: const AppText('برنامه‌های مالی')),
         floatingActionButton: FloatingActionButton(
             onPressed: () => showPlanEditor(context, ref),
             child: const Icon(Icons.add)),
@@ -35,7 +36,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
             error: (_, __) => Center(
                 child: TextButton(
                     onPressed: () => ref.invalidate(plansProvider),
-                    child: const Text('دوباره امتحان کن'))),
+                    child: const AppText('دوباره امتحان کن'))),
             data: (all) {
               final installments = all.where((p) =>
                   p.type == 'installment' &&
@@ -65,30 +66,30 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                          Text('قسط‌های سررسید این ماه',
+                          AppText('قسط‌های سررسید این ماه',
                               style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 10),
                           MoneyText(paid, unit,
                               size: 28, weight: FontWeight.w800),
-                          Text(
+                          AppText(
                               'از ${money(total, unit)} ${unitLabel(unit)} پرداخت شده'),
                           const SizedBox(height: 12),
                           LinearProgressIndicator(
                               value:
                                   total > 0 ? (paid / total).clamp(0, 1) : 0),
                           const SizedBox(height: 12),
-                          Text(
+                          AppText(
                               'کل پرداخت قسط در این ماه ${money(paidThisMonth, unit)} ${unitLabel(unit)}'),
                         ])),
                     const SizedBox(height: 20),
                     Wrap(spacing: 8, children: [
                       ChoiceChip(
-                          label: const Text('همه'),
+                          label: const AppText('همه'),
                           selected: _filter == 'all',
                           onSelected: (_) => setState(() => _filter = 'all')),
                       for (final entry in planTypes.entries)
                         ChoiceChip(
-                            label: Text(entry.value),
+                            label: AppText(entry.value),
                             selected: _filter == entry.key,
                             onSelected: (_) =>
                                 setState(() => _filter = entry.key))
@@ -105,19 +106,19 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                                   children: [
                                 Row(children: [
                                   Expanded(
-                                      child: Text(plan.title,
+                                      child: AppText(plan.title,
                                           style: Theme.of(context)
                                               .textTheme
                                               .titleMedium)),
                                   IconButton(
-                                      tooltip: 'ویرایش',
+                                      tooltip: tr(context, 'ویرایش'),
                                       onPressed: plan.paid
                                           ? null
                                           : () => showPlanEditor(context, ref,
                                               existing: plan),
                                       icon: const Icon(Icons.edit_outlined)),
                                   IconButton(
-                                      tooltip: 'حذف',
+                                      tooltip: tr(context, 'حذف'),
                                       onPressed: () async {
                                         if (!await confirm(
                                             context, 'این برنامه حذف بشه؟')) {
@@ -130,17 +131,17 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                                       },
                                       icon: const Icon(Icons.delete_outline))
                                 ]),
-                                Text(
+                                AppText(
                                     '${planTypes[plan.type]} · ${planCadences[plan.cadence]}'),
                                 const SizedBox(height: 12),
                                 MoneyText(plan.amount, unit,
                                     size: 22, weight: FontWeight.w700),
                                 if (plan.dueAt != null)
-                                  Text(
+                                  AppText(
                                       '${displayDate(plan.dueAt!, ref.read(settingsProvider).gregorian)}، ${hm(plan.dueAt!)}'),
                                 if (plan.type == 'goal') ...[
                                   const SizedBox(height: 10),
-                                  Text(
+                                  AppText(
                                       '${money(plan.saved, unit)} ${unitLabel(unit)} کنار گذاشتی'),
                                   LinearProgressIndicator(
                                       value: plan.amount > 0
@@ -151,7 +152,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                                 if (plan.type == 'event')
                                   Builder(builder: (_) {
                                     final spent = eventTotals[plan.id] ?? 0;
-                                    return Text(
+                                    return AppText(
                                         'کل خرج ${money(spent, unit)} ${unitLabel(unit)} · باقی‌مونده ${money(plan.amount - spent, unit)}');
                                   }),
                                 if (!plan.isTarget)
@@ -161,7 +162,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
                                           icon: Icon(plan.paid
                                               ? Icons.check_circle
                                               : Icons.radio_button_unchecked),
-                                          label: Text(plan.paid
+                                          label: AppText(plan.paid
                                               ? (plan.type == 'salary'
                                                   ? 'دریافت شد'
                                                   : 'انجام شد')
@@ -182,16 +183,16 @@ class _PlansPageState extends ConsumerState<PlansPage> {
         : await showDialog<bool>(
             context: context,
             builder: (context) => AlertDialog(
-                    title: const Text('تراکنشش رو ثبت کنیم؟'),
-                    content: const Text(
+                    title: const AppText('تراکنشش رو ثبت کنیم؟'),
+                    content: const AppText(
                         'اگه از پیامک یا دستی ثبتش کردی، گزینهٔ «قبلاً ثبت شده» رو بزن.'),
                     actions: [
                       TextButton(
                           onPressed: () => Navigator.pop(context, true),
-                          child: const Text('قبلاً ثبت شده')),
+                          child: const AppText('قبلاً ثبت شده')),
                       FilledButton(
                           onPressed: () => Navigator.pop(context, false),
-                          child: const Text('الان ثبت کن'))
+                          child: const AppText('الان ثبت کن'))
                     ]));
     if (mode == null) return;
     try {
@@ -206,7 +207,7 @@ class _PlansPageState extends ConsumerState<PlansPage> {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('ثبت نشد. حساب برنامه رو بررسی کن. $e')));
+            SnackBar(content: AppText('ثبت نشد. حساب برنامه رو بررسی کن. $e')));
       }
     }
   }
@@ -250,16 +251,16 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                       24, 24, 24, MediaQuery.viewInsetsOf(context).bottom + 24),
                   child: SingleChildScrollView(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(existing == null ? 'برنامهٔ جدید' : 'ویرایش برنامه',
+                    AppText(existing == null ? 'برنامهٔ جدید' : 'ویرایش برنامه',
                         style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 20),
                     DropdownButtonFormField<String>(
                         initialValue: type,
-                        decoration:
-                            const InputDecoration(labelText: 'نوع برنامه'),
+                        decoration: InputDecoration(
+                            labelText: tr(context, 'نوع برنامه')),
                         items: planTypes.entries
                             .map((e) => DropdownMenuItem(
-                                value: e.key, child: Text(e.value)))
+                                value: e.key, child: AppText(e.value)))
                             .toList(),
                         onChanged: busy
                             ? null
@@ -270,8 +271,9 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                     const SizedBox(height: 12),
                     TextField(
                         controller: title,
-                        decoration: const InputDecoration(
-                            labelText: 'عنوان، مثلاً قسط ماشین بانک ملت')),
+                        decoration: InputDecoration(
+                            labelText: tr(
+                                context, 'عنوان، مثلاً قسط ماشین بانک ملت'))),
                     const SizedBox(height: 12),
                     TextField(
                         controller: amount,
@@ -281,15 +283,15 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                             labelText: type == 'goal' || type == 'event'
                                 ? 'هدف یا بودجه'
                                 : 'مبلغ',
-                            suffixText: unitLabel(settings.unit))),
+                            suffixText: tr(context, unitLabel(settings.unit)))),
                     if (type == 'goal') ...[
                       const SizedBox(height: 12),
                       TextField(
                           controller: saved,
                           keyboardType: TextInputType.number,
                           inputFormatters: [ThousandsFormatter()],
-                          decoration: const InputDecoration(
-                              labelText: 'تا الان کنار گذاشتی'))
+                          decoration: InputDecoration(
+                              labelText: tr(context, 'تا الان کنار گذاشتی')))
                     ],
                     if (type != 'goal' && type != 'event') ...[
                       if (type == 'installment' ||
@@ -300,14 +302,14 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                             initialValue: debts.any((d) => d.id == debtId)
                                 ? debtId
                                 : null,
-                            decoration: const InputDecoration(
-                                labelText: 'بابت کدوم بدهی؟'),
+                            decoration: InputDecoration(
+                                labelText: tr(context, 'بابت کدوم بدهی؟')),
                             items: [
                               const DropdownMenuItem<String>(
-                                  value: null, child: Text('بدهی جداگانه')),
+                                  value: null, child: AppText('بدهی جداگانه')),
                               for (final d in debts)
                                 DropdownMenuItem(
-                                    value: d.id, child: Text(d.person))
+                                    value: d.id, child: AppText(d.person))
                             ],
                             onChanged: (v) => debtId = v),
                       ],
@@ -316,18 +318,19 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                           initialValue: accounts.any((a) => a.id == accountId)
                               ? accountId
                               : null,
-                          decoration: const InputDecoration(
-                              labelText: 'حساب پرداخت یا دریافت'),
+                          decoration: InputDecoration(
+                              labelText: tr(context, 'حساب پرداخت یا دریافت')),
                           items: accounts
                               .map((a) => DropdownMenuItem(
-                                  value: a.id, child: Text(a.name)))
+                                  value: a.id, child: AppText(a.name)))
                               .toList(),
                           onChanged: (v) => accountId = v),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                           key: ValueKey(type),
                           initialValue: categoryId,
-                          decoration: const InputDecoration(labelText: 'دسته'),
+                          decoration:
+                              InputDecoration(labelText: tr(context, 'دسته')),
                           items: categories
                               .where((c) =>
                                   c.kind ==
@@ -335,23 +338,24 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                                       ? TxnKind.income
                                       : TxnKind.expense))
                               .map((c) => DropdownMenuItem(
-                                  value: c.id, child: Text(c.name)))
+                                  value: c.id, child: AppText(c.name)))
                               .toList(),
                           onChanged: (v) => categoryId = v),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                           initialValue: cadence,
-                          decoration: const InputDecoration(labelText: 'تکرار'),
+                          decoration:
+                              InputDecoration(labelText: tr(context, 'تکرار')),
                           items: planCadences.entries
                               .map((e) => DropdownMenuItem(
-                                  value: e.key, child: Text(e.value)))
+                                  value: e.key, child: AppText(e.value)))
                               .toList(),
                           onChanged: (v) => cadence = v!),
                     ],
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                         icon: const Icon(Icons.event),
-                        label: Text(
+                        label: AppText(
                             '${displayDate(due, settings.gregorian)} · ${hm(due)}'),
                         onPressed: () async {
                           final date = await showAppDatePicker(context, due,
@@ -366,11 +370,11 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                           }
                         }),
                     SwitchListTile(
-                        title: const Text('سر موعد خبرم کن'),
+                        title: const AppText('سر موعد خبرم کن'),
                         value: reminder,
                         onChanged: (v) => set(() => reminder = v)),
                     if (error != null)
-                      Text(error!,
+                      AppText(error!,
                           style: const TextStyle(color: BColors.expenseText)),
                     const SizedBox(height: 16),
                     FilledButton(
@@ -402,6 +406,10 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                                           ? 'once'
                                           : cadence,
                                       dueAt: due,
+                                      calendar: existing?.calendar ??
+                                          (settings.language == 'en'
+                                              ? 'gregorian'
+                                              : 'jalali'),
                                       dueDay: due == existing?.dueAt
                                           ? existing?.dueDay ?? 0
                                           : 0,
@@ -432,7 +440,7 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                                     if (!allowed) {
                                       ScaffoldMessenger.of(context)
                                           .showSnackBar(const SnackBar(
-                                              content: Text(
+                                              content: AppText(
                                                   'برنامه ذخیره شد. برای یادآوری، مجوز اعلان رو از تنظیمات گوشی فعال کن')));
                                     }
                                     Navigator.pop(context);
@@ -444,6 +452,6 @@ Future<void> showPlanEditor(BuildContext context, WidgetRef ref,
                                   });
                                 }
                               },
-                        child: Text(busy ? 'دارم ذخیره می‌کنم…' : 'ذخیره')),
+                        child: AppText(busy ? 'دارم ذخیره می‌کنم…' : 'ذخیره')),
                   ]))))));
 }

@@ -1,3 +1,4 @@
+import '../core/localization.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,11 +22,18 @@ class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
   Timer? _cloudTimer;
   Timer? _refreshTimer;
+  Timer? _smsTimer;
   bool _cloudBusy = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _smsTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _checkAutoSync();
+      }
+    });
     _refreshTimer = Timer.periodic(const Duration(minutes: 5), (_) {
       if (mounted) {
         ref.invalidate(marketProvider);
@@ -33,7 +41,7 @@ class _AppShellState extends ConsumerState<AppShell>
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAutoSync();
+      _checkAutoSync(requestPermission: true);
       _queueSync();
     });
   }
@@ -82,19 +90,26 @@ class _AppShellState extends ConsumerState<AppShell>
     WidgetsBinding.instance.removeObserver(this);
     _cloudTimer?.cancel();
     _refreshTimer?.cancel();
+    _smsTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _checkAutoSync() async {
+  Future<void> _checkAutoSync({bool requestPermission = false}) async {
     final settings = ref.read(settingsProvider);
     if (!settings.autoSmsSync) return;
-    final res =
-        await ref.read(smsSyncServiceProvider).sync(requestPermission: false);
+    final res = await ref
+        .read(smsSyncServiceProvider)
+        .sync(requestPermission: requestPermission);
+    if (!mounted) return;
+    if (res.importedCount > 0 || res.accountsChanged) ref.bump();
+    if (requestPermission && !res.success && res.message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: AppText(res.message!)));
+    }
     if (res.importedCount > 0 && mounted) {
-      ref.bump();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: AppText(
               '${res.importedCount} تراکنش جدید از پیامک‌ها ثبت شد (نیازمند تعیین دسته)'),
           duration: const Duration(seconds: 4),
         ),
@@ -115,23 +130,23 @@ class _AppShellState extends ConsumerState<AppShell>
         selectedIndex: widget.shell.currentIndex,
         onDestinationSelected: (i) => widget.shell
             .goBranch(i, initialLocation: i == widget.shell.currentIndex),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'خانه'),
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home),
+              label: tr(context, 'خانه')),
           NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'تراکنش‌ها'),
+              icon: const Icon(Icons.receipt_long_outlined),
+              selectedIcon: const Icon(Icons.receipt_long),
+              label: tr(context, 'تراکنش‌ها')),
           NavigationDestination(
-              icon: Icon(Icons.pie_chart_outline),
-              selectedIcon: Icon(Icons.pie_chart),
-              label: 'بودجه'),
+              icon: const Icon(Icons.pie_chart_outline),
+              selectedIcon: const Icon(Icons.pie_chart),
+              label: tr(context, 'بودجه')),
           NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart),
-              label: 'گزارش'),
+              icon: const Icon(Icons.bar_chart_outlined),
+              selectedIcon: const Icon(Icons.bar_chart),
+              label: tr(context, 'گزارش')),
         ],
       ),
     );
@@ -163,7 +178,7 @@ class _QuickAddFabState extends State<QuickAddFab> {
             onTap: () => _go(kind),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-              child: Text(text, style: const TextStyle(fontSize: 15)),
+              child: AppText(text, style: const TextStyle(fontSize: 15)),
             ),
           ),
         ),

@@ -10,7 +10,7 @@ Future<Database> openBaguetteDb(String password,
   return openDatabase(
     p.join(dir, profile == 'default' ? 'baguette.db' : 'baguette_$profile.db'),
     password: password,
-    version: 4,
+    version: 5,
     onCreate: createBaguetteSchema,
     onUpgrade: upgradeBaguetteSchema,
   );
@@ -19,6 +19,10 @@ Future<Database> openBaguetteDb(String password,
 Future<void> upgradeBaguetteSchema(
     Database db, int oldVersion, int newVersion) async {
   if (oldVersion < 4) await _extend(db);
+  if (oldVersion >= 4 && oldVersion < 5) {
+    await db.execute(
+        "ALTER TABLE plans ADD COLUMN calendar TEXT NOT NULL DEFAULT 'jalali'");
+  }
   if (oldVersion < 2) {
     await db.execute('''CREATE TABLE IF NOT EXISTS imported_sms(
       sms_id TEXT PRIMARY KEY,
@@ -148,8 +152,6 @@ Future<void> createBaguetteSchema(Database db, int v) async {
   final now = DateTime.now().millisecondsSinceEpoch;
   final b = db.batch();
   for (final a in const [
-    ['کارت ملت', 'bank'],
-    ['کارت سامان', 'bank'],
     ['پول نقد', 'cash'],
   ]) {
     b.insert('accounts', {
@@ -181,7 +183,7 @@ Future<void> _extend(Database db) async {
   await db.execute('''CREATE TABLE plans(
     id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT NOT NULL,
     amount INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
-    due_at INTEGER, due_day INTEGER NOT NULL DEFAULT 0, cadence TEXT NOT NULL DEFAULT 'once',
+    due_at INTEGER, due_day INTEGER NOT NULL DEFAULT 0, cadence TEXT NOT NULL DEFAULT 'once', calendar TEXT NOT NULL DEFAULT 'jalali',
     category_id TEXT, account_id TEXT, debt_id TEXT, paid INTEGER NOT NULL DEFAULT 0, paid_at INTEGER, reminder INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)''');
   await db.execute('''CREATE TABLE budget_rules(
